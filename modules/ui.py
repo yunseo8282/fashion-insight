@@ -12,8 +12,8 @@ CSS = """
 html, body, [class*="css"], .stMarkdown, .stDataFrame { font-family: 'Noto Sans KR', 'Helvetica Neue', Arial, sans-serif; }
 .block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1400px; }
 h1, h2, h3 { letter-spacing: -0.01em; }
-.fi-brand { font-size: 2.1rem; font-weight: 700; letter-spacing: 0.28em; color: #111; margin: 0; line-height: 1.1; }
-.fi-sub { font-size: 0.85rem; color: #6b6b6b; letter-spacing: 0.06em; margin-top: 0.35rem; text-transform: uppercase; }
+.fi-brand { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: clamp(1.3rem, 4vw, 2.1rem); font-weight: 700; letter-spacing: clamp(0.04em, 1vw, 0.2em); color: #111; margin: 0; line-height: 1.1; }
+.fi-sub { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(0.68rem, 2.5vw, 0.85rem); color: #6b6b6b; letter-spacing: clamp(0.015em, 0.25vw, 0.06em); line-height: 1.5; margin-top: 0.35rem; text-transform: uppercase; }
 .fi-notice { border: 1px solid #111; background: #fafafa; padding: 0.55rem 0.9rem; font-size: 0.8rem; color: #333; margin: 0.9rem 0 1.2rem 0; }
 .fi-notice b { background: #111; color: #fff; padding: 1px 7px; margin-right: 8px; font-weight: 500; font-size: 0.72rem; letter-spacing: 0.05em; }
 .fi-card { border: 1px solid #e3e3e3; border-top: 3px solid #111; background: #fff; padding: 1rem 1.1rem; height: 100%; }

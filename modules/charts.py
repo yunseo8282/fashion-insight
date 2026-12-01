@@ -26,7 +26,7 @@ def _style(fig: go.Figure, title: str | None = None, height: int = 340, legend: 
     fig.update_layout(
         title=dict(text=title, x=0, font=dict(size=14, color=INK)) if title else None,
         height=height,
-        margin=dict(l=10, r=10, t=50 if title else 20, b=10),
+        margin=dict(l=10, r=15, t=50 if title else 20, b=45),
         paper_bgcolor="white",
         plot_bgcolor="white",
         font=dict(family=FONT, color=INK, size=12),
@@ -34,8 +34,8 @@ def _style(fig: go.Figure, title: str | None = None, height: int = 340, legend: 
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
         hoverlabel=dict(font_family=FONT),
     )
-    fig.update_xaxes(showgrid=False, linecolor=LIGHT, ticks="outside", tickcolor=LIGHT)
-    fig.update_yaxes(gridcolor="#eeeeee", zeroline=False)
+    fig.update_xaxes(showgrid=False, linecolor=LIGHT, ticks="outside", tickcolor=LIGHT, automargin=True, tickfont=dict(size=11))
+    fig.update_yaxes(gridcolor="#eeeeee", zeroline=False, automargin=True, tickfont=dict(size=11))
     return fig
 
 
@@ -44,14 +44,15 @@ def daily_line(daily: pd.DataFrame) -> go.Figure:
     fig.add_bar(x=daily["sale_date"], y=daily["sales_amount_krw"], name="일 매출", marker_color=LIGHT, hovertemplate="%{x|%Y-%m-%d}<br>%{y:,.0f}원<extra></extra>")
     fig.add_scatter(x=daily["sale_date"], y=daily["ma7"], name="7일 이동평균", mode="lines", line=dict(color=INK, width=2.5), hovertemplate="%{x|%Y-%m-%d}<br>%{y:,.0f}원<extra></extra>")
     fig.update_yaxes(tickformat=",")
+    fig.update_xaxes(nticks=8, tickformat="%m-%d", tickangle=-30)
     return _style(fig, "일별 매출 추이", legend=True)
 
 
 def monthly_bar(mon: pd.DataFrame) -> go.Figure:
-    fig = px.bar(mon, x="month", y="sales_amount_krw", text=mon["sales_amount_krw"].map(lambda v: f"{v / 1e6:,.1f}백만"))
-    fig.update_traces(marker_color=INK, textposition="outside", cliponaxis=False, hovertemplate="%{x}<br>%{y:,.0f}원<extra></extra>")
+    fig = px.bar(mon, x="month", y="sales_amount_krw")
+    fig.update_traces(marker_color=INK, hovertemplate="%{x}<br>%{y:,.0f}원<extra></extra>")
     fig.update_yaxes(title=None, tickformat=",")
-    fig.update_xaxes(title=None, type="category")
+    fig.update_xaxes(title=None, type="category", tickangle=-35)
     return _style(fig, "월별 매출 추이")
 
 
@@ -60,9 +61,10 @@ def category_donut(cat: pd.DataFrame) -> go.Figure:
         go.Pie(
             labels=cat["category"], values=cat["sales_amount_krw"], hole=0.58, sort=False,
             marker=dict(colors=GRAYS[: len(cat)] if len(cat) <= len(GRAYS) else GRAYS * 3, line=dict(color="white", width=2)),
-            textinfo="label+percent", textposition="outside", hovertemplate="%{label}<br>%{value:,.0f}원 (%{percent})<extra></extra>",
+            textinfo="label+percent", textposition="inside", hovertemplate="%{label}<br>%{value:,.0f}원 (%{percent})<extra></extra>",
         )
     )
+    fig.update_layout(uniformtext_minsize=9, uniformtext_mode="hide")
     return _style(fig, "카테고리별 매출 비중", height=340)
 
 
@@ -72,8 +74,10 @@ def hbar(df: pd.DataFrame, x: str, y: str, title: str, unit: str = "", color: st
                            hovertemplate="%{y}<br>%{x:,.0f}" + unit + "<extra></extra>"))
     fig.update_yaxes(autorange="reversed", title=None)
     fig.update_xaxes(title=None, showgrid=False, showticklabels=False)
-    fig.update_layout(margin=dict(r=60))
-    return _style(fig, title, height=height)
+    _style(fig, title, height=height)
+    fig.update_layout(margin=dict(l=10, r=100, t=50, b=20))
+    fig.update_yaxes(automargin=True)
+    return fig
 
 
 def category_compare(cat: pd.DataFrame) -> go.Figure:
@@ -82,6 +86,7 @@ def category_compare(cat: pd.DataFrame) -> go.Figure:
     fig.add_scatter(x=cat["category"], y=cat["quantity"], name="판매 수량", mode="lines+markers", marker=dict(color=ALERT, size=8), line=dict(color=ALERT, width=2), yaxis="y2",
                     hovertemplate="%{x}<br>%{y:,.0f}개<extra></extra>")
     fig.update_layout(yaxis=dict(tickformat=","), yaxis2=dict(overlaying="y", side="right", showgrid=False, title="판매 수량(개)"))
+    fig.update_xaxes(tickangle=-30)
     return _style(fig, "카테고리별 매출액 · 판매 수량", legend=True)
 
 
@@ -94,11 +99,11 @@ def share_compare(cat_sales: pd.DataFrame, stock_cat: pd.DataFrame) -> go.Figure
     m["재고 비중"] = m["stock"] / m["stock"].sum() * 100 if m["stock"].sum() else 0
     m = m.sort_values("매출 비중", ascending=False)
     long = m.melt(id_vars="category", value_vars=["매출 비중", "재고 비중"], var_name="구분", value_name="비중(%)")
-    fig = px.bar(long, x="category", y="비중(%)", color="구분", barmode="group", color_discrete_map={"매출 비중": INK, "재고 비중": LIGHT},
-                 text=long["비중(%)"].map(lambda v: f"{v:.0f}%"))
-    fig.update_traces(textposition="outside", cliponaxis=False)
+    fig = px.bar(long, x="category", y="비중(%)", color="구분", barmode="group", color_discrete_map={"매출 비중": INK, "재고 비중": LIGHT})
+    fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: %{y:.1f}%<extra></extra>")
     fig.update_xaxes(title=None)
     fig.update_yaxes(title=None)
+    fig.update_xaxes(tickangle=-30)
     return _style(fig, "카테고리별 매출 비중 vs 재고 비중", legend=True)
 
 
@@ -113,9 +118,10 @@ def quadrant_scatter(q: pd.DataFrame) -> go.Figure:
 
 
 def discount_bar(de: pd.DataFrame) -> go.Figure:
-    fig = px.bar(de, x="label", y="avg_qty", text=de["avg_qty"].map(lambda v: f"{v:.2f}개"), custom_data=["orders", "quantity"])
-    fig.update_traces(marker_color=INK, textposition="outside", cliponaxis=False, hovertemplate="%{x}<br>건당 평균 %{y:.2f}개<br>거래 %{customdata[0]}건 · 총 %{customdata[1]}개<extra></extra>")
+    fig = px.bar(de, x="label", y="avg_qty", custom_data=["orders", "quantity"])
+    fig.update_traces(marker_color=INK, hovertemplate="%{x}<br>건당 평균 %{y:.2f}개<br>거래 %{customdata[0]}건 · 총 %{customdata[1]}개<extra></extra>")
     fig.update_xaxes(title=None)
+    fig.update_xaxes(tickangle=-30)
     fig.update_yaxes(title=None, rangemode="tozero")
     return _style(fig, "할인율별 건당 평균 판매 수량")
 
@@ -133,10 +139,11 @@ def discount_scatter(perf: pd.DataFrame) -> go.Figure:
 
 def stock_bar(g: pd.DataFrame, dim: str, title: str, order: list | None = None) -> go.Figure:
     fig = go.Figure()
-    fig.add_bar(x=g[dim], y=g["stock"], name="현재 재고", marker_color=INK, text=g["stock"], textposition="outside", cliponaxis=False)
-    fig.add_bar(x=g[dim], y=g["low_options"], name="부족 옵션 수", marker_color=ALERT, text=g["low_options"], textposition="outside", cliponaxis=False)
+    fig.add_bar(x=g[dim], y=g["stock"], name="현재 재고", marker_color=INK, hovertemplate="%{x}<br>현재 재고: %{y:,}개<extra></extra>")
+    fig.add_bar(x=g[dim], y=g["low_options"], name="부족 옵션 수", marker_color=ALERT, hovertemplate="%{x}<br>부족 옵션: %{y:,}개<extra></extra>")
     fig.update_layout(barmode="group")
     fig.update_xaxes(title=None, type="category", categoryorder="array", categoryarray=order if order else list(g[dim]))
+    fig.update_xaxes(tickangle=-30)
     fig.update_yaxes(title=None)
     return _style(fig, title, legend=True)
 
