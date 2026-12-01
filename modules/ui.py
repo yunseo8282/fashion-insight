@@ -12,7 +12,7 @@ CSS = """
 html, body, [class*="css"], .stMarkdown, .stDataFrame { font-family: 'Noto Sans KR', 'Helvetica Neue', Arial, sans-serif; }
 .block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1400px; }
 h1, h2, h3 { letter-spacing: -0.01em; }
-.fi-brand { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: clamp(1.3rem, 4vw, 2.1rem); font-weight: 700; letter-spacing: clamp(0.04em, 1vw, 0.2em); color: #111; margin: 0; line-height: 1.1; }
+.fi-brand { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: clamp(1.25rem, 4vw, 2.1rem); font-weight: 700; letter-spacing: clamp(0.02em, 0.6vw, 0.12em); color: #111; margin: 0; line-height: 1.25; }
 .fi-sub { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(0.68rem, 2.5vw, 0.85rem); color: #6b6b6b; letter-spacing: clamp(0.015em, 0.25vw, 0.06em); line-height: 1.5; margin-top: 0.35rem; text-transform: uppercase; }
 .fi-notice { border: 1px solid #111; background: #fafafa; padding: 0.55rem 0.9rem; font-size: 0.8rem; color: #333; margin: 0.9rem 0 1.2rem 0; }
 .fi-notice b { background: #111; color: #fff; padding: 1px 7px; margin-right: 8px; font-weight: 500; font-size: 0.72rem; letter-spacing: 0.05em; }
@@ -30,6 +30,17 @@ section[data-testid="stSidebar"] { border-right: 1px solid #e3e3e3; }
 [data-testid="stAlert"] { background: #f5f5f5; border: 1px solid #111; color: #111; }
 [data-testid="stAlert"] svg { fill: #111; color: #111; }
 button[data-baseweb="tab"] { font-weight: 500; letter-spacing: 0.02em; }
+
+@media (max-width: 640px) {
+  .block-container { padding: 1rem 0.75rem 2rem 0.75rem; }
+  [data-testid="stHorizontalBlock"] { flex-direction: column; }
+  [data-testid="stHorizontalBlock"] > [data-testid="column"] { width: 100% !important; flex: 1 1 100% !important; }
+  .fi-brand { line-height: 1.35; }
+  .fi-sub { margin-top: 0.45rem; }
+  .fi-notice { line-height: 1.55; }
+  .fi-section { margin-top: 1.25rem; }
+  [data-testid="stTabs"] button { padding: 0.45rem 0.55rem; font-size: 0.78rem; }
+}
 </style>
 """
 
@@ -72,9 +83,9 @@ def insight_card(kind: str, title: str, text: str) -> None:
 # ---- Streamlit 버전 호환 래퍼 (use_container_width → width="stretch" 전환 대응) ----
 def show_chart(fig, key: str | None = None) -> None:
     try:
-        st.plotly_chart(fig, width="stretch", key=key)
+        st.plotly_chart(fig, width="stretch", key=key, config={"responsive": True, "displayModeBar": False})
     except TypeError:
-        st.plotly_chart(fig, use_container_width=True, key=key)
+        st.plotly_chart(fig, use_container_width=True, key=key, config={"responsive": True, "displayModeBar": False})
 
 
 def show_df(df: pd.DataFrame, **kwargs) -> None:

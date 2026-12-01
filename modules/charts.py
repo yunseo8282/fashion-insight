@@ -25,16 +25,16 @@ def _style(fig: go.Figure, title: str | None = None, height: int = 340, legend: 
     fig.update_layout(
         title=dict(text=title, x=0, font=dict(size=14, color=INK)) if title else None,
         height=height,
-        margin=dict(l=10, r=15, t=50 if title else 20, b=45),
+        margin=dict(l=20, r=20, t=72 if title else 24, b=72 if legend else 55),
         paper_bgcolor="white",
         plot_bgcolor="white",
         font=dict(family=FONT, color=INK, size=12),
         showlegend=legend,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        legend=dict(orientation="h", yanchor="top", y=-0.12, x=0, font=dict(size=10)),
         hoverlabel=dict(font_family=FONT),
     )
-    fig.update_xaxes(showgrid=False, linecolor=LIGHT, ticks="outside", tickcolor=LIGHT, automargin=True, tickfont=dict(size=11))
-    fig.update_yaxes(gridcolor="#eeeeee", zeroline=False, automargin=True, tickfont=dict(size=11))
+    fig.update_xaxes(showgrid=False, linecolor=LIGHT, ticks="outside", tickcolor=LIGHT, automargin=True, tickfont=dict(size=10))
+    fig.update_yaxes(gridcolor="#eeeeee", zeroline=False, automargin=True, tickfont=dict(size=10))
     return fig
 
 
