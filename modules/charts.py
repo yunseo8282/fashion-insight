@@ -1,4 +1,4 @@
-"""Plotly 차트 생성 (화이트·블랙·그레이 톤, 경고만 붉은색)."""
+"""Plotly 차트 생성 (화이트·블랙·그레이 톤)."""
 from __future__ import annotations
 
 import numpy as np
@@ -8,17 +8,16 @@ import plotly.graph_objects as go
 
 INK = "#111111"
 MID = "#7a7a7a"
-LIGHT = "#cfcfcf"
-ALERT = "#b3261e"
-AMBER = "#c77d0a"
+LIGHT = "#d0d0d0"
+ALERT = "#555555"
 GRAYS = ["#111111", "#3a3a3a", "#5f5f5f", "#858585", "#a8a8a8", "#c8c8c8", "#e2e2e2"]
 FONT = "Noto Sans KR, Helvetica Neue, Arial, sans-serif"
 
 SEGMENT_COLORS = {
-    "보충 우선 (판매↑ 재고↓)": ALERT,
+    "보충 우선 (판매↑ 재고↓)": "#111111",
     "유지 (판매↑ 재고↑)": INK,
-    "할인·소진 검토 (판매↓ 재고↑)": AMBER,
-    "신중 재주문 (판매↓ 재고↓)": "#9a9a9a",
+    "할인·소진 검토 (판매↓ 재고↑)": "#555555",
+    "신중 재주문 (판매↓ 재고↓)": "#a0a0a0",
 }
 
 

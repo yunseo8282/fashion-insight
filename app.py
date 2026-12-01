@@ -211,7 +211,7 @@ def render_sales() -> None:
         with a:
             ui.show_chart(ch.hbar(PERF.nlargest(10, "quantity"), "quantity", "label", "판매량 TOP 10", unit="개"), key="s_topq")
         with b:
-            ui.show_chart(ch.hbar(PERF.nlargest(10, "revenue"), "revenue", "label", "매출액 TOP 10", unit="원", color="#3a3a3a"), key="s_topr")
+            ui.show_chart(ch.hbar(PERF.nlargest(10, "revenue"), "revenue", "label", "매출액 TOP 10", unit="원", color="#555555"), key="s_topr")
 
         ui.section("카테고리별 매출 비교")
         cat = an.category_summary(sales_f)
