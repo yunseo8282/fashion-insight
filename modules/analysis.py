@@ -112,6 +112,52 @@ def discount_effect(sales: pd.DataFrame) -> pd.DataFrame:
     return g
 
 
+
+def variant_sales_summary(sales: pd.DataFrame, dimension: str) -> pd.DataFrame:
+    """선택 기간의 색상·사이즈별 판매 실적과 매출 비중을 계산한다."""
+    if dimension not in {"color", "size"}:
+        raise ValueError("dimension은 color 또는 size만 사용할 수 있습니다.")
+    if sales.empty:
+        return pd.DataFrame(columns=[dimension, "quantity", "revenue", "orders", "avg_discount", "share"])
+    result = (
+        sales.groupby(dimension, dropna=False)
+        .agg(
+            quantity=("quantity", "sum"),
+            revenue=("sales_amount_krw", "sum"),
+            orders=("transaction_id", "nunique"),
+            avg_discount=("discount_rate", "mean"),
+        )
+        .reset_index()
+    )
+    total = result["revenue"].sum()
+    result["share"] = result["revenue"] / total if total else 0.0
+    return result.sort_values("quantity", ascending=False).reset_index(drop=True)
+
+
+def variant_stock_summary(inv: pd.DataFrame, dimension: str) -> pd.DataFrame:
+    """색상·사이즈별 현재고와 재고 기준 기간 판매율을 계산한다."""
+    if dimension not in {"color", "size"}:
+        raise ValueError("dimension은 color 또는 size만 사용할 수 있습니다.")
+    if inv.empty:
+        return pd.DataFrame(columns=[dimension, "stock", "sold", "sell_through", "options", "low_options", "soldout"])
+    result = (
+        inv.groupby(dimension, dropna=False)
+        .agg(
+            stock=("stock_qty", "sum"),
+            sold=("sold_qty_in_period", "sum"),
+            opening=("opening_stock", "sum"),
+            replenished=("replenishment_qty", "sum"),
+            options=("stock_qty", "size"),
+            low_options=("is_low", "sum"),
+            soldout=("is_soldout", "sum"),
+        )
+        .reset_index()
+    )
+    denominator = result["opening"] + result["replenished"]
+    result["sell_through"] = np.where(denominator > 0, result["sold"] / denominator, 0.0)
+    return result.drop(columns=["opening", "replenished"]).sort_values("sell_through", ascending=False).reset_index(drop=True)
+
+
 def slow_sellers(perf: pd.DataFrame, stock_by_product: pd.DataFrame, n: int = 10) -> pd.DataFrame:
     """판매량 하위 N개 상품(+현재고)."""
     s = perf.merge(stock_by_product[["product_code", "stock"]], on="product_code", how="left")
