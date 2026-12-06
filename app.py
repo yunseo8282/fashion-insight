@@ -46,7 +46,7 @@ KO = {
     "list_price_krw": "정가(원)", "quantity": "판매수량", "revenue": "매출액(원)", "orders": "거래건수", "avg_discount": "평균할인율",
     "stock": "현재재고", "opening": "기초재고", "replenished": "입고", "sold": "판매량", "options": "옵션수", "low_options": "부족옵션",
     "soldout_options": "품절옵션", "turnover": "재고회전율", "cover_days": "재고소진일수", "sell_through": "판매율",
-    "stock_qty": "현재고", "reorder_level": "재주문기준", "sold_qty_in_period": "기간판매량", "recommended_qty": "권장보충수량", "recent7_qty": "최근 7일 판매", "recent28_qty": "최근 28일 판매", "daily_demand": "일평균 예상수요", "forecast_7d": "7일 예상수요", "forecast_30d": "30일 예상수요", "cover_days": "예상 재고소진일", "risk": "재고 위험", "confidence": "예측 신뢰 참고",
+    "stock_qty": "현재고", "reorder_level": "재주문기준", "sold_qty_in_period": "기간판매량", "recommended_qty": "권장보충수량", "recent7_qty": "최근 7일 판매", "recent28_qty": "최근 28일 판매", "daily_demand": "일평균 예상수요", "forecast_7d": "7일 예상수요", "forecast_30d": "30일 예상수요", "cover_days": "예상 재고소진일", "risk": "재고 위험", "confidence": "예측 신뢰 참고", "upper_code": "상의 코드", "upper_name": "상의 상품", "lower_code": "하의 코드", "lower_name": "하의 상품", "upper_qty": "상의 판매량", "lower_qty": "하의 판매량", "upper_revenue": "상의 매출(원)", "lower_revenue": "하의 매출(원)", "upper_active_days": "상의 판매일수", "lower_active_days": "하의 판매일수", "shared_color_days": "동일 날짜·색상 동반 판매일", "shared_day_qty": "동반 판매일 기준 참고 수량", "qty_gap": "판매량 차이", "stronger_side": "판매 우세", "recommendation": "운영 제안",
     "status": "상태", "sale_date": "판매일", "transaction_id": "거래번호", "sales_amount_krw": "매출액(원)", "discount_rate": "할인율",
     "unit_price_krw": "판매단가(원)", "segment": "분류", "target_stock": "목표재고", "gross_profit": "매출총이익(원)",
 }
@@ -559,6 +559,32 @@ def render_insights() -> None:
         view = FORECAST.sort_values(["recommended_qty", "forecast_30d"], ascending=False)
         ui.show_df(ko(view, ["label", "product_code", "color", "size", "stock_qty", "recent7_qty", "recent28_qty", "forecast_7d", "forecast_30d", "cover_days", "recommended_qty", "risk", "confidence"]))
         ui.download_csv(view, "수요 예측·재고 위험 CSV 다운로드", "demand_forecast.csv", "dl_forecast")
+
+    ui.section("셋업 연관 판매 분석", "등록된 상·하의 매칭 정보를 바탕으로 판매 균형과 동반 판매 흐름을 비교합니다.")
+    pair_sales = SALES[
+        (SALES["sale_date"] >= pd.Timestamp(d0))
+        & (SALES["sale_date"] < pd.Timestamp(d1) + pd.Timedelta(days=1))
+    ]
+    if sel_color:
+        pair_sales = pair_sales[pair_sales["color"].isin(sel_color)]
+    if sel_size:
+        pair_sales = pair_sales[pair_sales["size"].isin(sel_size)]
+    pair_summary = an.setup_pair_summary(pair_sales, PRODUCTS)
+    if pair_summary.empty:
+        st.info("선택한 기간과 조건에서 분석할 셋업 매칭 상품이 없습니다.")
+    else:
+        total_pair_qty = int(pair_summary["upper_qty"].sum() + pair_summary["lower_qty"].sum())
+        unbalanced = int((pair_summary["qty_gap"] > 0).sum())
+        k = st.columns(3)
+        k[0].metric("분석 셋업 조합", f"{len(pair_summary):,}개")
+        k[1].metric("매칭 상품 판매량 합계", f"{total_pair_qty:,}개")
+        k[2].metric("판매량 차이 발생 조합", f"{unbalanced:,}개")
+        st.caption("판매량 차이는 상·하의 각각의 판매 수량 비교입니다. 실제 세트 구매율이나 동시 구매율을 의미하지 않습니다.")
+        ui.show_chart(ch.setup_pair_bar(pair_summary), key="setup_pair_sales")
+        display_pairs = pair_summary.rename(columns=KO)
+        ui.show_df(display_pairs, height=min(520, 42 + 38 * len(display_pairs)))
+        ui.download_csv(display_pairs, "셋업 연관 판매 분석 CSV 다운로드", "setup_pair_analysis.csv", "dl_setup_pair")
+        st.info("데이터 한계: 현재 sales.csv는 거래번호(transaction_id)가 상품 행마다 고유해 한 거래에서 상의와 하의를 함께 구매했는지 확인할 수 없습니다. 따라서 '동일 날짜·색상 동반 판매일'은 같은 날짜와 색상에 양쪽 상품 판매가 모두 있었는지를 나타내는 참고 지표이며, 실제 세트 구매 실적이 아닙니다. 실제 연관 구매율을 계산하려면 한 거래번호에 여러 상품 행이 연결된 POS 데이터가 필요합니다.")
 
 
 tabs = st.tabs(["대시보드", "판매 분석", "재고 분석", "상품 검색", "인사이트 & 추천"])
