@@ -244,6 +244,30 @@ def render_sales() -> None:
                 t[c] = (t[c] * 100).round(1).astype(str) + "%"
             ui.show_df(t)
 
+        ui.section("색상·사이즈별 판매 분석", "선택한 판매 기간과 카테고리·상품 필터를 반영합니다. 판매량과 매출 기여도를 함께 확인할 수 있습니다.")
+        variant_cols = st.columns(2)
+        color_sales = an.variant_sales_summary(sales_f, "color")
+        size_sales = an.variant_sales_summary(sales_f, "size")
+        with variant_cols[0]:
+            ui.show_chart(ch.variant_sales_bar(color_sales, "color", "quantity"), key="s_color_qty")
+        with variant_cols[1]:
+            ui.show_chart(ch.variant_sales_bar(size_sales, "size", "quantity"), key="s_size_qty")
+
+        variant_tables = st.columns(2)
+        for col, summary, dimension, title in [
+            (variant_tables[0], color_sales, "color", "색상별 판매 성과"),
+            (variant_tables[1], size_sales, "size", "사이즈별 판매 성과"),
+        ]:
+            with col:
+                st.markdown("**" + title + "**")
+                view = summary.copy()
+                view["share"] = (view["share"] * 100).round(1).astype(str) + "%"
+                view["avg_discount"] = (view["avg_discount"] * 100).round(1).astype(str) + "%"
+                view = view.rename(columns={dimension: "색상" if dimension == "color" else "사이즈", "quantity": "판매수량", "revenue": "매출액(원)", "orders": "거래건수", "share": "매출비중", "avg_discount": "평균할인율"})
+                ui.show_df(view)
+        ui.download_csv(color_sales.rename(columns={"color": "색상"}), "색상별 판매 분석 CSV 다운로드", "color_sales.csv", "dl_color_sales")
+        ui.download_csv(size_sales.rename(columns={"size": "사이즈"}), "사이즈별 판매 분석 CSV 다운로드", "size_sales.csv", "dl_size_sales")
+
         ui.section("할인율과 판매량의 관계", "할인 여부에 따라 건당 판매 수량이 달라지는지 확인합니다. (상관관계이며 인과관계를 의미하지는 않습니다.)")
         a, b = st.columns(2)
         with a:
@@ -323,7 +347,7 @@ def render_inventory() -> None:
         t = PS.copy()
         t["turnover"] = t["turnover"].round(2)
         t["cover_days"] = t["cover_days"].round(0)
-        tbl = ko(t.sort_values("stock", ascending=False), ["product_code", "label", "category", "opening", "replenished", "sold", "stock", "low_options", "turnover", "cover_days"])
+        tbl = ko(t.sort_values("stock", ascending=False), ["product_code", "label", "category", "opening", "replenished", "sold", "stock", "low_options", "turnover", "sell_through", "cover_days"])
         ui.show_df(tbl)
         ui.download_csv(tbl, "상품별 재고 현황 CSV 다운로드", "stock_summary.csv", "dl_stock")
 
@@ -348,6 +372,21 @@ def render_inventory() -> None:
         order = sorted(gs["size"].unique(), key=size_sort_key)
         ui.show_chart(ch.stock_bar(gs, "size", "사이즈별 재고 · 부족 옵션", order), key="i_size")
     st.caption("사이즈 체계가 다릅니다: 팬츠 30~34, 상의·아우터 95~105. 카테고리 필터를 함께 쓰면 더 정확히 볼 수 있습니다.")
+
+    ui.section("색상·사이즈별 판매율", "판매율 = 기간 판매량 ÷ (기초재고 + 입고량). 이 지표는 inventory.csv에 기록된 전체 기준 기간을 사용합니다.")
+    stock_cols = st.columns(2)
+    for col, dimension, title in [
+        (stock_cols[0], "color", "색상별 판매율 및 재고"),
+        (stock_cols[1], "size", "사이즈별 판매율 및 재고"),
+    ]:
+        with col:
+            summary = an.variant_stock_summary(inv_f, dimension)
+            view = summary.copy()
+            view["sell_through"] = (view["sell_through"] * 100).round(1).astype(str) + "%"
+            view = view.rename(columns={dimension: "색상" if dimension == "color" else "사이즈", "stock": "현재재고", "sold": "기간판매량", "sell_through": "판매율", "options": "옵션수", "low_options": "부족옵션", "soldout": "품절옵션"})
+            st.markdown("**" + title + "**")
+            ui.show_df(view)
+
 
     ui.section("과잉 재고 상품", f"현재 판매 속도로 재고를 모두 소진하는 데 {COVER_DAYS}일 이상 걸리는 상품입니다. (기준은 사이드바에서 조정)")
     over = an.overstock(PS, COVER_DAYS)
