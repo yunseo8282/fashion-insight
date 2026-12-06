@@ -66,6 +66,20 @@ h1, h2, h3 { letter-spacing: -0.025em; color: #171717; }
 .fi-insight.bad { border-left-color: #292929; }
 .fi-insight.warn { border-left-color: #777; }
 .fi-insight.good { border-left-color: #aaa; }
+.fi-product-placeholder {
+  aspect-ratio: 4 / 5; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: .5rem;
+  background: linear-gradient(145deg, #f0f0ed, #fafaf8);
+  border: 1px solid #e5e5e1; color: #777770; text-align: center;
+}
+.fi-product-placeholder .mark {
+  font-family: 'DM Sans', sans-serif; font-size: 1.45rem;
+  font-weight: 700; letter-spacing: .16em; color: #333;
+}
+.fi-product-placeholder .sub {
+  font-size: .62rem; letter-spacing: .13em; color: #999;
+}
+.fi-product-meta { font-size: .72rem; color: #777; letter-spacing: .04em; }
 .fi-insight .t {
   font-weight: 700; font-size: .72rem; letter-spacing: .08em;
   text-transform: uppercase; margin-bottom: .22rem; color: #222;
