@@ -32,6 +32,7 @@ jobs:
               variant_sales_summary,
               variant_stock_summary,
               forecast_option_demand,
+              setup_pair_summary,
           )
 
           data = load_data(Path("."))
@@ -51,5 +52,9 @@ jobs:
           assert not forecast.empty
           assert (forecast["forecast_30d"] >= forecast["forecast_7d"]).all()
           assert (forecast["recommended_qty"] >= 0).all()
+          pairs = setup_pair_summary(sales, data["products"])
+          assert not pairs.empty
+          assert (pairs["upper_qty"] >= 0).all()
+          assert (pairs["lower_qty"] >= 0).all()
           print("Smoke test passed:", len(data["products"]), "products,", len(sales), "sales,", len(inventory), "inventory rows")
           PY
