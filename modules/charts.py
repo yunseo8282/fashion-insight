@@ -196,3 +196,24 @@ def forecast_demand_bar(forecast: pd.DataFrame, n: int = 12) -> go.Figure:
     fig.update_yaxes(autorange="reversed", title=None, automargin=True)
     fig.update_xaxes(title="30일 예상 수요(개)", showgrid=False)
     return _style(fig, "옵션별 30일 예상 수요 TOP 12", height=max(340, 30 * len(d) + 100))
+
+
+
+def setup_pair_bar(summary: pd.DataFrame, n: int = 10) -> go.Figure:
+    """매칭 셋업 상·하의 판매 수량 비교."""
+    d = summary.head(n).copy()
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        name="상의", x=d["upper_qty"], y=d["pair_id"], orientation="h",
+        marker_color=INK, text=d["upper_qty"], textposition="auto",
+        hovertemplate="%{y}<br>상의 판매: %{x:,}개<extra></extra>",
+    ))
+    fig.add_trace(go.Bar(
+        name="하의", x=d["lower_qty"], y=d["pair_id"], orientation="h",
+        marker_color=MID_GREY, text=d["lower_qty"], textposition="auto",
+        hovertemplate="%{y}<br>하의 판매: %{x:,}개<extra></extra>",
+    ))
+    fig.update_layout(barmode="group", legend_title=None)
+    fig.update_yaxes(autorange="reversed", title=None, automargin=True)
+    fig.update_xaxes(title="판매 수량(개)", showgrid=False)
+    return _style(fig, "셋업 매칭 상품 판매량 비교", height=max(340, 42 * len(d) + 100))
