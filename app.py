@@ -46,7 +46,7 @@ KO = {
     "list_price_krw": "정가(원)", "quantity": "판매수량", "revenue": "매출액(원)", "orders": "거래건수", "avg_discount": "평균할인율",
     "stock": "현재재고", "opening": "기초재고", "replenished": "입고", "sold": "판매량", "options": "옵션수", "low_options": "부족옵션",
     "soldout_options": "품절옵션", "turnover": "재고회전율", "cover_days": "재고소진일수", "sell_through": "판매율",
-    "stock_qty": "현재고", "reorder_level": "재주문기준", "sold_qty_in_period": "기간판매량", "recommended_qty": "권장보충수량",
+    "stock_qty": "현재고", "reorder_level": "재주문기준", "sold_qty_in_period": "기간판매량", "recommended_qty": "권장보충수량", "recent7_qty": "최근 7일 판매", "recent28_qty": "최근 28일 판매", "daily_demand": "일평균 예상수요", "forecast_7d": "7일 예상수요", "forecast_30d": "30일 예상수요", "cover_days": "예상 재고소진일", "risk": "재고 위험", "confidence": "예측 신뢰 참고",
     "status": "상태", "sale_date": "판매일", "transaction_id": "거래번호", "sales_amount_krw": "매출액(원)", "discount_rate": "할인율",
     "unit_price_krw": "판매단가(원)", "segment": "분류", "target_stock": "목표재고", "gross_profit": "매출총이익(원)",
 }
@@ -164,6 +164,8 @@ PERIOD_TXT = f"{d0:%Y-%m-%d} ~ {d1:%Y-%m-%d}"
 NO_SALES = "선택한 조건에 해당하는 판매 내역이 없습니다."
 NO_INV = "선택한 조건에 해당하는 재고 옵션이 없습니다."
 INSIGHTS = an.generate_insights(sales_f, inv_f, pf, PERIOD_DAYS, COVER_DAYS)
+FORECAST_AS_OF = sales_nd["sale_date"].max() if not sales_nd.empty else DMAX
+FORECAST = an.forecast_option_demand(sales_nd, inv_f, FORECAST_AS_OF, TARGET_DAYS)
 
 
 # ------------------------------------------------------------------ 탭 렌더링
@@ -533,6 +535,30 @@ def render_insights() -> None:
         st.success("보충이 필요한 옵션이 없습니다.")
     else:
         ui.show_df(ko(plan.head(15), ["status", "label", "color", "size", "stock_qty", "sold_qty_in_period", "recommended_qty"]))
+
+    ui.section("수요 예측 & 재고 위험", f"기준일 {FORECAST_AS_OF:%Y-%m-%d} · 최근 7일/28일 판매 속도 가중치 기반 · 목표 재고 {TARGET_DAYS}일")
+    st.caption("예측은 최근 판매 추세를 이용한 참고용 기준선입니다. 계절성·행사·날씨·신상품 효과를 학습한 머신러닝 예측은 아니며, 판매·재고 데이터는 실습용 가상 데이터입니다.")
+    if FORECAST.empty:
+        st.info("예측할 재고 옵션이 없습니다.")
+    else:
+        urgent = int(FORECAST["risk"].isin(["품절", "7일 내 소진 위험", "14일 내 소진 위험"]).sum())
+        replenish = int(FORECAST["recommended_qty"].sum())
+        m = st.columns(3)
+        m[0].metric("긴급 재고 위험 옵션", f"{urgent:,}개")
+        m[1].metric("권장 보충 수량", f"{replenish:,}개")
+        m[2].metric("예측 대상 옵션", f"{len(FORECAST):,}개")
+        left, right = st.columns([3, 2])
+        with left:
+            if (FORECAST["forecast_30d"] > 0).any():
+                ui.show_chart(ch.forecast_demand_bar(FORECAST), key="forecast_demand")
+            else:
+                st.info("최근 28일 판매 기록이 없어 예상 수요 차트를 만들 수 없습니다.")
+        with right:
+            risk_counts = FORECAST["risk"].value_counts().rename_axis("risk").reset_index(name="options")
+            ui.show_df(risk_counts.rename(columns={"risk": "재고 위험", "options": "옵션 수"}), height=300)
+        view = FORECAST.sort_values(["recommended_qty", "forecast_30d"], ascending=False)
+        ui.show_df(ko(view, ["label", "product_code", "color", "size", "stock_qty", "recent7_qty", "recent28_qty", "forecast_7d", "forecast_30d", "cover_days", "recommended_qty", "risk", "confidence"]))
+        ui.download_csv(view, "수요 예측·재고 위험 CSV 다운로드", "demand_forecast.csv", "dl_forecast")
 
 
 tabs = st.tabs(["대시보드", "판매 분석", "재고 분석", "상품 검색", "인사이트 & 추천"])
