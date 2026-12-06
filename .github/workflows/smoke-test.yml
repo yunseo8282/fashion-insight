@@ -1,0 +1,50 @@
+name: Python smoke test
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "upgrade/**"]
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Compile Python files
+        run: python -m compileall -q app.py modules
+      - name: Load data and test analysis functions
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from modules.data_loader import load_data
+          from modules.analysis import (
+              compare_sales_periods,
+              variant_sales_summary,
+              variant_stock_summary,
+          )
+
+          data = load_data(Path("."))
+          sales = data["sales"]
+          inventory = data["inventory"]
+          assert not data["products"].empty
+          assert not sales.empty
+          assert not inventory.empty
+
+          comparison = compare_sales_periods(sales, sales)
+          assert comparison["sales"]["change_pct"] == 0
+          assert not variant_sales_summary(sales, "color").empty
+          assert not variant_sales_summary(sales, "size").empty
+          assert not variant_stock_summary(inventory, "color").empty
+          assert not variant_stock_summary(inventory, "size").empty
+          print("Smoke test passed:", len(data["products"]), "products,", len(sales), "sales,", len(inventory), "inventory rows")
+          PY
