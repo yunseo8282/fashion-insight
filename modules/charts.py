@@ -210,10 +210,10 @@ def setup_pair_bar(summary: pd.DataFrame, n: int = 10) -> go.Figure:
     ))
     fig.add_trace(go.Bar(
         name="하의", x=d["lower_qty"], y=d["pair_id"], orientation="h",
-        marker_color=MID_GREY, text=d["lower_qty"], textposition="auto",
+        marker_color=MID, text=d["lower_qty"], textposition="auto",
         hovertemplate="%{y}<br>하의 판매: %{x:,}개<extra></extra>",
     ))
     fig.update_layout(barmode="group", legend_title=None)
     fig.update_yaxes(autorange="reversed", title=None, automargin=True)
     fig.update_xaxes(title="판매 수량(개)", showgrid=False)
-    return _style(fig, "셋업 매칭 상품 판매량 비교", height=max(340, 42 * len(d) + 100))
+    return _style(fig, "셋업 매칭 상품 판매량 비교", height=max(340, 42 * len(d) + 100), legend=True)
