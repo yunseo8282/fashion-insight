@@ -374,3 +374,79 @@ def generate_insights(sales: pd.DataFrame, inv: pd.DataFrame, products: pd.DataF
                     "회전율이 낮은 상품은 재고가 묶여 현금 흐름을 압박하므로 다음 입고 수량을 줄이는 것이 바람직합니다.",
                 )
     return out
+
+
+
+def forecast_option_demand(
+    sales: pd.DataFrame,
+    inventory: pd.DataFrame,
+    as_of_date=None,
+    target_days: int = 30,
+) -> pd.DataFrame:
+    """최근 7일·28일 판매 속도를 가중해 옵션별 수요와 재고 위험을 추정한다.
+
+    통계적 기준선(최근 7일 65%, 최근 28일 35%)이며 머신러닝·계절성 예측은 아니다.
+    """
+    columns = [
+        "product_code", "label", "category", "color", "size", "stock_qty",
+        "reorder_level", "recent7_qty", "recent28_qty", "daily_demand",
+        "forecast_7d", "forecast_30d", "cover_days", "recommended_qty",
+        "risk", "confidence",
+    ]
+    if inventory.empty:
+        return pd.DataFrame(columns=columns)
+
+    inv = inventory.copy()
+    if sales.empty:
+        as_of = pd.Timestamp(as_of_date) if as_of_date is not None else pd.Timestamp.today().normalize()
+        recent = pd.DataFrame(columns=["product_code", "color", "size", "recent7_qty", "recent28_qty"])
+    else:
+        s = sales.copy()
+        s["sale_date"] = pd.to_datetime(s["sale_date"])
+        as_of = pd.Timestamp(as_of_date) if as_of_date is not None else s["sale_date"].max().normalize()
+        s = s[s["sale_date"] <= as_of]
+        recent7 = s[s["sale_date"] >= as_of - pd.Timedelta(days=6)]
+        recent28 = s[s["sale_date"] >= as_of - pd.Timedelta(days=27)]
+        keys = ["product_code", "color", "size"]
+        q7 = recent7.groupby(keys)["quantity"].sum().rename("recent7_qty")
+        q28 = recent28.groupby(keys)["quantity"].sum().rename("recent28_qty")
+        recent = pd.concat([q7, q28], axis=1).fillna(0).reset_index()
+
+    out = inv.merge(recent, on=["product_code", "color", "size"], how="left")
+    out[["recent7_qty", "recent28_qty"]] = out[["recent7_qty", "recent28_qty"]].fillna(0)
+    out["rate7"] = out["recent7_qty"] / 7
+    out["rate28"] = out["recent28_qty"] / 28
+    out["daily_demand"] = np.where(
+        out["recent28_qty"] > 0,
+        np.where(out["recent7_qty"] > 0, out["rate7"] * 0.65 + out["rate28"] * 0.35, out["rate28"]),
+        out["rate7"],
+    )
+    out["forecast_7d"] = np.ceil(out["daily_demand"] * 7).astype(int)
+    out["forecast_30d"] = np.ceil(out["daily_demand"] * 30).astype(int)
+    out["cover_days"] = np.where(
+        out["daily_demand"] > 0,
+        out["stock_qty"] / out["daily_demand"].where(out["daily_demand"] > 0, 1),
+        np.nan,
+    )
+    target_stock = np.ceil(out["daily_demand"] * max(int(target_days), 1)) + out["reorder_level"]
+    out["recommended_qty"] = (target_stock - out["stock_qty"]).clip(lower=0).astype(int)
+    out["risk"] = np.select(
+        [
+            (out["daily_demand"] > 0) & (out["stock_qty"] <= 0),
+            (out["daily_demand"] > 0) & (out["cover_days"] <= 7),
+            (out["daily_demand"] > 0) & (out["cover_days"] <= 14),
+            out["recent28_qty"] <= 0,
+            out["recommended_qty"] > 0,
+        ],
+        ["품절", "7일 내 소진 위험", "14일 내 소진 위험", "판매 신호 없음", "보충 검토"],
+        default="안정",
+    )
+    out["confidence"] = np.select(
+        [out["recent28_qty"] >= 15, out["recent28_qty"] >= 5, out["recent28_qty"] > 0],
+        ["보통", "낮음", "매우 낮음"],
+        default="데이터 없음",
+    )
+    return out[columns].sort_values(
+        ["risk", "recommended_qty", "forecast_30d"],
+        ascending=[True, False, False],
+    ).reset_index(drop=True)
