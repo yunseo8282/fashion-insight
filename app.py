@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pandas as pd
 import streamlit as st
@@ -412,6 +413,9 @@ def render_search() -> None:
     base = pf[["product_code", "product_name", "category", "list_price_krw"]].merge(
         PERF[["product_code", "quantity", "revenue"]], on="product_code", how="left"
     ).merge(PS[["product_code", "stock", "low_options"]] if not PS.empty else pd.DataFrame({"product_code": [], "stock": [], "low_options": []}), on="product_code", how="left")
+    image_fields = [c for c in ["official_image_url", "official_product_url", "image_source"] if c in pf.columns]
+    if image_fields:
+        base = base.merge(pf[["product_code"] + image_fields], on="product_code", how="left")
     base = base.fillna({"quantity": 0, "revenue": 0, "stock": 0, "low_options": 0})
     for c in ["quantity", "revenue", "stock", "low_options"]:
         base[c] = base[c].astype(int)
@@ -420,15 +424,54 @@ def render_search() -> None:
     ui.show_df(tbl)
     ui.download_csv(tbl, "상품 검색 결과 CSV 다운로드", "product_search.csv", "dl_search")
 
+    ui.section("상품 카탈로그", "공식 이미지가 확인된 상품은 사진을 표시합니다. 미확인 상품에는 임의 이미지를 사용하지 않습니다.")
+    gallery_cols = st.columns(3)
+    for i, (_, product) in enumerate(base.iterrows()):
+        with gallery_cols[i % 3]:
+            with st.container(border=True):
+                image_url = str(product.get("official_image_url", "") or "").strip()
+                product_url = str(product.get("official_product_url", "") or "").strip()
+                if image_url.startswith("https://"):
+                    try:
+                        st.image(image_url, use_container_width=True)
+                    except Exception:
+                        st.markdown('<div class="fi-product-placeholder"><div class="mark">SOLID</div><div class="sub">IMAGE UNAVAILABLE</div></div>', unsafe_allow_html=True)
+                else:
+                    st.markdown('<div class="fi-product-placeholder"><div class="mark">FASHION</div><div class="sub">OFFICIAL IMAGE PENDING</div></div>', unsafe_allow_html=True)
+                st.markdown("**" + str(product["product_name"]) + "**")
+                st.caption(str(product["category"]) + " · " + str(product["product_code"]))
+                st.markdown("**" + an.won(product["list_price_krw"]) + "**")
+                st.caption(f"판매 {int(product['quantity']):,}개 · 재고 {int(product['stock']):,}개")
+                host = urlparse(product_url).hostname or ""
+                if host == "solidhomme.com" or host.endswith(".solidhomme.com"):
+                    st.link_button("공식 상품 페이지", product_url, use_container_width=True)
+
     ui.section("상품 상세")
     labels = dict(zip(pf["product_code"], pf["label"] + "  [" + pf["product_code"] + "]"))
     pick = st.selectbox("상품 선택", list(labels.keys()), format_func=lambda c: labels[c])
     row = pf[pf["product_code"] == pick].iloc[0]
-    c = st.columns(4)
-    c[0].metric("정가", an.won(row["list_price_krw"]))
-    c[1].metric("원가(가상)", an.won(row["unit_cost_krw"]))
-    c[2].metric("카테고리", row["category"])
-    c[3].metric("셋업 짝", row["setup_pair"] if "setup_pair" in row.index else "-")
+    detail_image, detail_info = st.columns([1, 2])
+    image_url = str(row.get("official_image_url", "") or "").strip()
+    product_url = str(row.get("official_product_url", "") or "").strip()
+    if image_url.startswith("https://"):
+        try:
+            detail_image.image(image_url, use_container_width=True)
+        except Exception:
+            detail_image.markdown('<div class="fi-product-placeholder"><div class="mark">SOLID</div><div class="sub">IMAGE UNAVAILABLE</div></div>', unsafe_allow_html=True)
+    else:
+        detail_image.markdown('<div class="fi-product-placeholder"><div class="mark">FASHION</div><div class="sub">OFFICIAL IMAGE PENDING</div></div>', unsafe_allow_html=True)
+    with detail_info:
+        c = st.columns(4)
+        c[0].metric("정가", an.won(row["list_price_krw"]))
+        c[1].metric("원가(가상)", an.won(row["unit_cost_krw"]))
+        c[2].metric("카테고리", row["category"])
+        c[3].metric("셋업 짝", row["setup_pair"] if "setup_pair" in row.index else "-")
+        source = str(row.get("image_source", "") or "").strip()
+        if source:
+            st.caption("이미지 출처: " + source)
+        host = urlparse(product_url).hostname or ""
+        if host == "solidhomme.com" or host.endswith(".solidhomme.com"):
+            st.link_button("솔리드옴므 공식 상품 페이지 열기", product_url)
     opt = inv_f[inv_f["product_code"] == pick].copy()
     a, b = st.columns([3, 2])
     with a:
