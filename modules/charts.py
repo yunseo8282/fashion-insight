@@ -179,3 +179,20 @@ def product_trend(sales_p: pd.DataFrame, name: str) -> go.Figure:
     fig.update_xaxes(title=None)
     fig.update_yaxes(title="판매 수량(개)")
     return _style(fig, f"{name} 일별 판매 수량", height=280)
+
+
+
+def forecast_demand_bar(forecast: pd.DataFrame, n: int = 12) -> go.Figure:
+    """최근 추세 기준 30일 수요 상위 옵션."""
+    d = forecast.sort_values("forecast_30d", ascending=False).head(n).copy()
+    d["option"] = d["label"] + " · " + d["color"] + "/" + d["size"]
+    fig = go.Figure(go.Bar(
+        x=d["forecast_30d"], y=d["option"], orientation="h",
+        marker_color=INK,
+        text=[f"{v:,}개" for v in d["forecast_30d"]],
+        textposition="outside", cliponaxis=False,
+        hovertemplate="%{y}<br>예상 수요: %{x:,}개<extra></extra>",
+    ))
+    fig.update_yaxes(autorange="reversed", title=None, automargin=True)
+    fig.update_xaxes(title="30일 예상 수요(개)", showgrid=False)
+    return _style(fig, "옵션별 30일 예상 수요 TOP 12", height=max(340, 30 * len(d) + 100))
