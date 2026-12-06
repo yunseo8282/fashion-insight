@@ -135,6 +135,15 @@ if sel_size:
     sales_nd = sales_nd[sales_nd["size"].isin(sel_size)]
 sales_f = sales_nd[(sales_nd["sale_date"] >= pd.Timestamp(d0)) & (sales_nd["sale_date"] < pd.Timestamp(d1) + pd.Timedelta(days=1))]
 
+# 선택 기간과 동일한 길이의 직전 기간을 비교 기준으로 계산
+SELECTED_DAYS = (pd.Timestamp(d1) - pd.Timestamp(d0)).days + 1
+PREVIOUS_END = pd.Timestamp(d0)
+PREVIOUS_START = PREVIOUS_END - pd.Timedelta(days=SELECTED_DAYS)
+sales_prev = sales_nd[
+    (sales_nd["sale_date"] >= PREVIOUS_START)
+    & (sales_nd["sale_date"] < PREVIOUS_END)
+]
+
 with st.sidebar:
     st.caption(f"조회 중: 상품 {len(pf)}개 · 판매 {len(sales_f):,}건 · 재고 옵션 {len(inv_f):,}개")
     with st.expander("데이터 검증 결과"):
@@ -177,6 +186,16 @@ def render_dashboard() -> None:
         ui.kpi_card("재고 부족 옵션", f"{KPI['low_options']:,}개", "현재고 ≤ 재주문 기준", alert=KPI["low_options"] > 0)
     with r2[3]:
         ui.kpi_card("품절 옵션", f"{KPI['soldout_options']:,}개", "현재고 0", alert=KPI["soldout_options"] > 0)
+
+    if not sales_f.empty:
+        ui.section("선택 기간 vs 직전 동일 기간", f"비교 기준: {PREVIOUS_START:%Y-%m-%d} ~ {(PREVIOUS_END - pd.Timedelta(days=1)):%Y-%m-%d}")
+        comparison = an.compare_sales_periods(sales_f, sales_prev)
+        compare_cols = st.columns(3)
+        compare_labels = [("sales", "매출액", an.won), ("quantity", "판매 수량", lambda v: f"{v:,.0f}개"), ("orders", "거래 건수", lambda v: f"{v:,.0f}건")]
+        for col, (key, label, formatter) in zip(compare_cols, compare_labels):
+            item = comparison[key]
+            delta = f"{item['change_pct']:+.1f}%" if item["change_pct"] is not None else "비교 데이터 없음"
+            col.metric(label, formatter(item["current"]), delta=delta, help=f"직전 동일 기간: {formatter(item['previous'])}")
 
     if sales_f.empty:
         st.info(NO_SALES)
