@@ -502,6 +502,28 @@ ACTIONS = {
 
 
 def render_insights() -> None:
+    ui.section("매장 운영 리포트", f"분석 기간 {PERIOD_TXT} · 현재 선택한 필터 기준")
+    report = an.daily_operations_report(sales_f, inv_f, pf, FORECAST)
+    m = st.columns(4)
+    m[0].metric("조회 기간 매출", an.won(report["sales"]))
+    m[1].metric("판매 수량", f"{report['quantity']:,}개")
+    m[2].metric("거래 건수", f"{report['orders']:,}건")
+    m[3].metric("평균 거래 금액", an.won(report["average_order"]))
+    m2 = st.columns(4)
+    m2[0].metric("재고 부족 옵션", f"{report['low_options']:,}개")
+    m2[1].metric("품절 옵션", f"{report['soldout_options']:,}개")
+    m2[2].metric("단기 소진 위험", f"{report['urgent_options']:,}개")
+    m2[3].metric("예측 기준 권장 보충", f"{report['recommended_qty']:,}개")
+    if report["best_product"]:
+        bp = report["best_product"]
+        st.success(f"베스트셀러: {bp['label']} · {int(bp['quantity']):,}개 판매 · 매출 {an.won(bp['revenue'])}")
+    st.markdown("#### 오늘 우선 실행할 업무")
+    st.caption("아래 업무는 조회 기간의 판매 데이터와 현재 재고를 바탕으로 자동 정렬한 참고 제안입니다.")
+    ui.show_df(report["actions"], height=min(300, 45 + 42 * len(report["actions"])))
+    ui.download_csv(report["actions"], "매장 운영 업무 목록 CSV 다운로드", "store_operations_actions.csv", "dl_ops_actions")
+    if not report["slow_products"].empty:
+        with st.expander("재고는 있지만 조회 기간 판매가 없는 상품"):
+            ui.show_df(report["slow_products"].rename(columns={"product_code": "상품코드", "label": "상품명", "stock": "현재고", "sold": "기간판매량"}))
     ui.section("자동 분석 결과", "현재 필터 조건의 데이터를 바탕으로 자동 생성한 해석입니다.")
     if not INSIGHTS:
         st.info("해석할 데이터가 부족합니다.")
