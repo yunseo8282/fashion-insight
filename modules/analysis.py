@@ -28,6 +28,23 @@ def compute_kpis(sales: pd.DataFrame, inv: pd.DataFrame, products: pd.DataFrame)
     }
 
 
+
+def compare_sales_periods(current: pd.DataFrame, previous: pd.DataFrame) -> dict:
+    """동일 길이의 두 기간 매출·수량·거래 건수를 비교한다."""
+    fields = {
+        "sales": "sales_amount_krw",
+        "quantity": "quantity",
+        "orders": "transaction_id",
+    }
+    result = {}
+    for key, column in fields.items():
+        now = float(current[column].sum()) if key != "orders" else float(current[column].nunique())
+        before = float(previous[column].sum()) if key != "orders" else float(previous[column].nunique())
+        change = ((now / before) - 1) * 100 if before > 0 else None
+        result[key] = {"current": now, "previous": before, "change_pct": change}
+    return result
+
+
 def daily_sales(sales: pd.DataFrame) -> pd.DataFrame:
     """일별 매출. 판매가 없는 날도 0으로 채워 7일 이동평균을 계산한다."""
     if sales.empty:
