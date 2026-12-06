@@ -1,4 +1,4 @@
-"""Streamlit 공통 UI: 스타일(CSS), KPI 카드, 호환 래퍼."""
+"""Streamlit 공통 UI: 프리미엄 스타일(CSS), KPI 카드, 호환 래퍼."""
 from __future__ import annotations
 
 import html
@@ -8,38 +8,110 @@ import streamlit as st
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
-html, body, [class*="css"], .stMarkdown, .stDataFrame { font-family: 'Noto Sans KR', 'Helvetica Neue', Arial, sans-serif; }
-.block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1400px; }
-h1, h2, h3 { letter-spacing: -0.01em; }
-.fi-brand { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: clamp(1.25rem, 4vw, 2.1rem); font-weight: 700; letter-spacing: clamp(0.02em, 0.6vw, 0.12em); color: #111; margin: 0; line-height: 1.25; }
-.fi-sub { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(0.68rem, 2.5vw, 0.85rem); color: #6b6b6b; letter-spacing: clamp(0.015em, 0.25vw, 0.06em); line-height: 1.5; margin-top: 0.35rem; text-transform: uppercase; }
-.fi-notice { border: 1px solid #111; background: #fafafa; padding: 0.55rem 0.9rem; font-size: 0.8rem; color: #333; margin: 0.9rem 0 1.2rem 0; }
-.fi-notice b { background: #111; color: #fff; padding: 1px 7px; margin-right: 8px; font-weight: 500; font-size: 0.72rem; letter-spacing: 0.05em; }
-.fi-card { border: 1px solid #e3e3e3; border-top: 3px solid #111; background: #fff; padding: 1rem 1.1rem; height: 100%; }
-.fi-card.alert { border-top-color: #555555; }
-.fi-card .l { font-size: 0.75rem; color: #6b6b6b; letter-spacing: 0.06em; text-transform: uppercase; }
-.fi-card .v { font-size: 1.6rem; font-weight: 700; color: #111; margin-top: 0.25rem; line-height: 1.2; }
-.fi-card .s { font-size: 0.75rem; color: #8a8a8a; margin-top: 0.2rem; }
-.fi-section { font-size: 1.05rem; font-weight: 700; margin: 1.6rem 0 0.2rem 0; padding-bottom: 0.4rem; border-bottom: 1px solid #111; letter-spacing: 0.02em; }
-.fi-cap { font-size: 0.78rem; color: #7a7a7a; margin: 0.35rem 0 0.8rem 0; }
-.fi-insight { border-left: 3px solid #111; background: #f7f7f7; padding: 0.7rem 1rem; margin-bottom: 0.7rem; font-size: 0.88rem; line-height: 1.6; }
-.fi-insight.bad { border-left-color: #111111; } .fi-insight.warn { border-left-color: #555555; } .fi-insight.good { border-left-color: #888888; }
-.fi-insight .t { font-weight: 700; font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 0.15rem; color: #111; }
-section[data-testid="stSidebar"] { border-right: 1px solid #e3e3e3; }
-[data-testid="stAlert"] { background: #f5f5f5; border: 1px solid #111; color: #111; }
-[data-testid="stAlert"] svg { fill: #111; color: #111; }
-button[data-baseweb="tab"] { font-weight: 500; letter-spacing: 0.02em; }
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap');
+html, body, [class*="css"], .stMarkdown, .stDataFrame {
+  font-family: 'DM Sans', 'Noto Sans KR', 'Helvetica Neue', Arial, sans-serif;
+}
+.block-container { padding-top: 1.6rem; padding-bottom: 3.2rem; max-width: 1480px; }
+h1, h2, h3 { letter-spacing: -0.025em; color: #171717; }
+[data-testid="stAppViewContainer"] { background: #fbfbfa; }
+[data-testid="stSidebar"] { background: #f5f5f3; border-right: 1px solid #e7e7e4; }
+[data-testid="stSidebar"] > div:first-child { padding-top: 1.5rem; }
+.fi-hero {
+  background: #171717; color: #fff; padding: 1.55rem 1.8rem 1.4rem;
+  margin: 0 0 1rem 0; border: 1px solid #171717;
+  box-shadow: 0 8px 24px rgba(0,0,0,.06);
+}
+.fi-brand {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  font-family: 'DM Sans', 'Noto Sans KR', sans-serif;
+  font-size: clamp(1.55rem, 4vw, 2.45rem); font-weight: 700;
+  letter-spacing: .13em; color: #fff; margin: 0; line-height: 1.15;
+}
+.fi-sub {
+  max-width: 100%; overflow-wrap: anywhere; font-size: .72rem;
+  color: #c7c7c3; letter-spacing: .16em; line-height: 1.6;
+  margin-top: .55rem; text-transform: uppercase;
+}
+.fi-hero-rule { width: 42px; height: 2px; background: #b8b8b2; margin-top: 1rem; }
+.fi-notice {
+  border: 1px solid #deded9; border-left: 3px solid #262626;
+  background: #f4f4f1; padding: .7rem 1rem; font-size: .78rem;
+  color: #50504c; margin: .85rem 0 1.35rem 0; line-height: 1.65;
+}
+.fi-notice b {
+  background: #252525; color: #fff; padding: 2px 7px;
+  margin-right: 8px; font-weight: 500; font-size: .68rem; letter-spacing: .08em;
+}
+.fi-card {
+  border: 1px solid #e5e5e1; border-top: 2px solid #242424;
+  background: #fff; padding: 1.05rem 1.15rem; min-height: 112px;
+  height: 100%; box-shadow: 0 3px 12px rgba(0,0,0,.025);
+}
+.fi-card.alert { border-top-color: #777; background: #fafaf8; }
+.fi-card .l { font-size: .7rem; color: #777771; letter-spacing: .09em; text-transform: uppercase; }
+.fi-card .v { font-size: clamp(1.35rem, 2.4vw, 1.8rem); font-weight: 700; color: #191919; margin-top: .38rem; line-height: 1.2; letter-spacing: -.035em; }
+.fi-card .s { font-size: .72rem; color: #92928c; margin-top: .35rem; line-height: 1.45; }
+.fi-section {
+  font-size: 1.02rem; font-weight: 700; color: #20201e;
+  margin: 1.8rem 0 .25rem 0; padding-bottom: .55rem;
+  border-bottom: 1px solid #cfcfca; letter-spacing: -.015em;
+}
+.fi-cap { font-size: .76rem; color: #85857f; margin: .4rem 0 .85rem 0; line-height: 1.55; }
+.fi-insight {
+  border: 1px solid #e5e5e1; border-left: 3px solid #333;
+  background: #fff; padding: .8rem 1rem; margin-bottom: .7rem;
+  font-size: .84rem; line-height: 1.7; color: #4a4a46;
+}
+.fi-insight.bad { border-left-color: #292929; }
+.fi-insight.warn { border-left-color: #777; }
+.fi-insight.good { border-left-color: #aaa; }
+.fi-product-placeholder {
+  aspect-ratio: 4 / 5; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: .5rem;
+  background: linear-gradient(145deg, #f0f0ed, #fafaf8);
+  border: 1px solid #e5e5e1; color: #777770; text-align: center;
+}
+.fi-product-placeholder .mark {
+  font-family: 'DM Sans', sans-serif; font-size: 1.45rem;
+  font-weight: 700; letter-spacing: .16em; color: #333;
+}
+.fi-product-placeholder .sub {
+  font-size: .62rem; letter-spacing: .13em; color: #999;
+}
+.fi-product-meta { font-size: .72rem; color: #777; letter-spacing: .04em; }
+.fi-insight .t {
+  font-weight: 700; font-size: .72rem; letter-spacing: .08em;
+  text-transform: uppercase; margin-bottom: .22rem; color: #222;
+}
+button[data-baseweb="tab"] {
+  font-weight: 600; letter-spacing: .015em; color: #777;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+  color: #171717; border-bottom-color: #171717;
+}
+[data-testid="stDownloadButton"] button, [data-testid="stButton"] button {
+  border: 1px solid #292929; border-radius: 2px;
+  background: #242424; color: #fff; font-weight: 500;
+}
+[data-testid="stDownloadButton"] button:hover, [data-testid="stButton"] button:hover {
+  border-color: #555; background: #444; color: #fff;
+}
+[data-testid="stAlert"] { background: #f5f5f2; border: 1px solid #d9d9d3; color: #252525; }
+[data-testid="stAlert"] svg { color: #444; }
+[data-testid="stDataFrame"] { border: 1px solid #e6e6e1; }
+hr { border-color: #e5e5e1; }
 
 @media (max-width: 640px) {
-  .block-container { padding: 1rem 0.75rem 2rem 0.75rem; }
+  .block-container { padding: 1rem .75rem 2rem .75rem; }
   [data-testid="stHorizontalBlock"] { flex-direction: column; }
   [data-testid="stHorizontalBlock"] > [data-testid="column"] { width: 100% !important; flex: 1 1 100% !important; }
-  .fi-brand { line-height: 1.35; }
-  .fi-sub { margin-top: 0.45rem; }
-  .fi-notice { line-height: 1.55; }
-  .fi-section { margin-top: 1.25rem; }
-  [data-testid="stTabs"] button { padding: 0.45rem 0.55rem; font-size: 0.78rem; }
+  .fi-hero { padding: 1.25rem 1rem 1.1rem; }
+  .fi-brand { line-height: 1.3; letter-spacing: .08em; }
+  .fi-sub { margin-top: .45rem; letter-spacing: .1em; }
+  .fi-notice { line-height: 1.6; }
+  .fi-section { margin-top: 1.35rem; }
+  [data-testid="stTabs"] button { padding: .45rem .5rem; font-size: .76rem; }
 }
 </style>
 """
@@ -50,10 +122,17 @@ def inject_css() -> None:
 
 
 def header() -> None:
-    st.markdown('<p class="fi-brand">FASHION INSIGHT</p><p class="fi-sub">Sales &amp; Inventory Analytics · SOLID 26FW</p>', unsafe_allow_html=True)
     st.markdown(
-        '<div class="fi-notice"><b>데이터 안내</b>상품코드·상품명은 솔리드옴므 26FW 상품 목록을 참고했으며, '
-        "<u>판매량·재고·할인율·가격·원가는 모두 프로젝트용 가상 데이터</u>입니다. 실제 매장의 실적이 아닙니다.</div>",
+        '<div class="fi-hero">'
+        '<p class="fi-brand">FASHION INSIGHT</p>'
+        '<p class="fi-sub">PREMIUM RETAIL INTELLIGENCE · SOLID 26FW</p>'
+        '<div class="fi-hero-rule"></div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="fi-notice"><b>DATA NOTE</b>상품코드·상품명은 솔리드옴므 26FW 상품 목록을 참고했으며, '
+        '<u>판매량·재고·할인율·가격·원가는 모두 프로젝트용 가상 데이터</u>입니다. 실제 매장의 실적이 아닙니다.</div>',
         unsafe_allow_html=True,
     )
 

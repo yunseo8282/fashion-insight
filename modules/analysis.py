@@ -28,6 +28,23 @@ def compute_kpis(sales: pd.DataFrame, inv: pd.DataFrame, products: pd.DataFrame)
     }
 
 
+
+def compare_sales_periods(current: pd.DataFrame, previous: pd.DataFrame) -> dict:
+    """동일 길이의 두 기간 매출·수량·거래 건수를 비교한다."""
+    fields = {
+        "sales": "sales_amount_krw",
+        "quantity": "quantity",
+        "orders": "transaction_id",
+    }
+    result = {}
+    for key, column in fields.items():
+        now = float(current[column].sum()) if key != "orders" else float(current[column].nunique())
+        before = float(previous[column].sum()) if key != "orders" else float(previous[column].nunique())
+        change = ((now / before) - 1) * 100 if before > 0 else None
+        result[key] = {"current": now, "previous": before, "change_pct": change}
+    return result
+
+
 def daily_sales(sales: pd.DataFrame) -> pd.DataFrame:
     """일별 매출. 판매가 없는 날도 0으로 채워 7일 이동평균을 계산한다."""
     if sales.empty:
@@ -93,6 +110,52 @@ def discount_effect(sales: pd.DataFrame) -> pd.DataFrame:
     )
     g["label"] = np.where(g["discount_pct"] == 0, "정가", g["discount_pct"].astype(str) + "% 할인")
     return g
+
+
+
+def variant_sales_summary(sales: pd.DataFrame, dimension: str) -> pd.DataFrame:
+    """선택 기간의 색상·사이즈별 판매 실적과 매출 비중을 계산한다."""
+    if dimension not in {"color", "size"}:
+        raise ValueError("dimension은 color 또는 size만 사용할 수 있습니다.")
+    if sales.empty:
+        return pd.DataFrame(columns=[dimension, "quantity", "revenue", "orders", "avg_discount", "share"])
+    result = (
+        sales.groupby(dimension, dropna=False)
+        .agg(
+            quantity=("quantity", "sum"),
+            revenue=("sales_amount_krw", "sum"),
+            orders=("transaction_id", "nunique"),
+            avg_discount=("discount_rate", "mean"),
+        )
+        .reset_index()
+    )
+    total = result["revenue"].sum()
+    result["share"] = result["revenue"] / total if total else 0.0
+    return result.sort_values("quantity", ascending=False).reset_index(drop=True)
+
+
+def variant_stock_summary(inv: pd.DataFrame, dimension: str) -> pd.DataFrame:
+    """색상·사이즈별 현재고와 재고 기준 기간 판매율을 계산한다."""
+    if dimension not in {"color", "size"}:
+        raise ValueError("dimension은 color 또는 size만 사용할 수 있습니다.")
+    if inv.empty:
+        return pd.DataFrame(columns=[dimension, "stock", "sold", "sell_through", "options", "low_options", "soldout"])
+    result = (
+        inv.groupby(dimension, dropna=False)
+        .agg(
+            stock=("stock_qty", "sum"),
+            sold=("sold_qty_in_period", "sum"),
+            opening=("opening_stock", "sum"),
+            replenished=("replenishment_qty", "sum"),
+            options=("stock_qty", "size"),
+            low_options=("is_low", "sum"),
+            soldout=("is_soldout", "sum"),
+        )
+        .reset_index()
+    )
+    denominator = result["opening"] + result["replenished"]
+    result["sell_through"] = np.where(denominator > 0, result["sold"] / denominator, 0.0)
+    return result.drop(columns=["opening", "replenished"]).sort_values("sell_through", ascending=False).reset_index(drop=True)
 
 
 def slow_sellers(perf: pd.DataFrame, stock_by_product: pd.DataFrame, n: int = 10) -> pd.DataFrame:
@@ -311,3 +374,250 @@ def generate_insights(sales: pd.DataFrame, inv: pd.DataFrame, products: pd.DataF
                     "회전율이 낮은 상품은 재고가 묶여 현금 흐름을 압박하므로 다음 입고 수량을 줄이는 것이 바람직합니다.",
                 )
     return out
+
+
+
+def forecast_option_demand(
+    sales: pd.DataFrame,
+    inventory: pd.DataFrame,
+    as_of_date=None,
+    target_days: int = 30,
+) -> pd.DataFrame:
+    """최근 7일·28일 판매 속도를 가중해 옵션별 수요와 재고 위험을 추정한다.
+
+    통계적 기준선(최근 7일 65%, 최근 28일 35%)이며 머신러닝·계절성 예측은 아니다.
+    """
+    columns = [
+        "product_code", "label", "category", "color", "size", "stock_qty",
+        "reorder_level", "recent7_qty", "recent28_qty", "daily_demand",
+        "forecast_7d", "forecast_30d", "cover_days", "recommended_qty",
+        "risk", "confidence",
+    ]
+    if inventory.empty:
+        return pd.DataFrame(columns=columns)
+
+    inv = inventory.copy()
+    if sales.empty:
+        as_of = pd.Timestamp(as_of_date) if as_of_date is not None else pd.Timestamp.today().normalize()
+        recent = pd.DataFrame(columns=["product_code", "color", "size", "recent7_qty", "recent28_qty"])
+    else:
+        s = sales.copy()
+        s["sale_date"] = pd.to_datetime(s["sale_date"])
+        as_of = pd.Timestamp(as_of_date) if as_of_date is not None else s["sale_date"].max().normalize()
+        s = s[s["sale_date"] <= as_of]
+        recent7 = s[s["sale_date"] >= as_of - pd.Timedelta(days=6)]
+        recent28 = s[s["sale_date"] >= as_of - pd.Timedelta(days=27)]
+        keys = ["product_code", "color", "size"]
+        q7 = recent7.groupby(keys)["quantity"].sum().rename("recent7_qty")
+        q28 = recent28.groupby(keys)["quantity"].sum().rename("recent28_qty")
+        recent = pd.concat([q7, q28], axis=1).fillna(0).reset_index()
+
+    out = inv.merge(recent, on=["product_code", "color", "size"], how="left")
+    out[["recent7_qty", "recent28_qty"]] = out[["recent7_qty", "recent28_qty"]].fillna(0)
+    out["rate7"] = out["recent7_qty"] / 7
+    out["rate28"] = out["recent28_qty"] / 28
+    out["daily_demand"] = np.where(
+        out["recent28_qty"] > 0,
+        np.where(out["recent7_qty"] > 0, out["rate7"] * 0.65 + out["rate28"] * 0.35, out["rate28"]),
+        out["rate7"],
+    )
+    out["forecast_7d"] = np.ceil(out["daily_demand"] * 7).astype(int)
+    out["forecast_30d"] = np.ceil(out["daily_demand"] * 30).astype(int)
+    out["cover_days"] = np.where(
+        out["daily_demand"] > 0,
+        out["stock_qty"] / out["daily_demand"].where(out["daily_demand"] > 0, 1),
+        np.nan,
+    )
+    target_stock = np.ceil(out["daily_demand"] * max(int(target_days), 1)) + out["reorder_level"]
+    out["recommended_qty"] = (target_stock - out["stock_qty"]).clip(lower=0).astype(int)
+    out["risk"] = np.select(
+        [
+            (out["daily_demand"] > 0) & (out["stock_qty"] <= 0),
+            (out["daily_demand"] > 0) & (out["cover_days"] <= 7),
+            (out["daily_demand"] > 0) & (out["cover_days"] <= 14),
+            out["recent28_qty"] <= 0,
+            out["recommended_qty"] > 0,
+        ],
+        ["품절", "7일 내 소진 위험", "14일 내 소진 위험", "판매 신호 없음", "보충 검토"],
+        default="안정",
+    )
+    out["confidence"] = np.select(
+        [out["recent28_qty"] >= 15, out["recent28_qty"] >= 5, out["recent28_qty"] > 0],
+        ["보통", "낮음", "매우 낮음"],
+        default="데이터 없음",
+    )
+    return out[columns].sort_values(
+        ["risk", "recommended_qty", "forecast_30d"],
+        ascending=[True, False, False],
+    ).reset_index(drop=True)
+
+
+
+def setup_pair_summary(sales: pd.DataFrame, products: pd.DataFrame) -> pd.DataFrame:
+    """셋업 매칭 상품의 판매 균형과 동일 날짜·색상 동반 판매 흐름을 요약한다.
+
+    주의: transaction_id가 상품 행마다 고유한 데이터에서는 실제 한 거래 내 세트 구매 여부를
+    확인할 수 없다. 동반 판매는 같은 날짜·색상에 양쪽 상품 판매가 모두 관측된 경우의 대리지표다.
+    """
+    cols = [
+        "pair_id", "upper_code", "upper_name", "lower_code", "lower_name",
+        "upper_qty", "lower_qty", "upper_revenue", "lower_revenue",
+        "upper_active_days", "lower_active_days", "shared_color_days",
+        "shared_day_qty", "qty_gap", "stronger_side", "recommendation",
+    ]
+    if products.empty or sales.empty or "setup_pair" not in products.columns:
+        return pd.DataFrame(columns=cols)
+
+    p = products.copy()
+    p["product_code"] = p["product_code"].astype(str)
+    p["category"] = p["category"].fillna("").astype(str)
+    pairs = []
+    for _, row in p.iterrows():
+        links = [x.strip() for x in str(row.get("setup_pair", "") or "").split("/") if x.strip()]
+        for linked_code in links:
+            linked = p[p["product_code"] == linked_code]
+            if linked.empty:
+                continue
+            other = linked.iloc[0]
+            if row["category"] == "팬츠" and other["category"] != "팬츠":
+                upper, lower = other, row
+            elif other["category"] == "팬츠" and row["category"] != "팬츠":
+                upper, lower = row, other
+            else:
+                continue
+            pair_id = f"{upper['product_code']}+{lower['product_code']}"
+            if pair_id not in [x["pair_id"] for x in pairs]:
+                pairs.append({
+                    "pair_id": pair_id,
+                    "upper_code": upper["product_code"], "upper_name": upper["product_name"],
+                    "lower_code": lower["product_code"], "lower_name": lower["product_name"],
+                })
+    if not pairs:
+        return pd.DataFrame(columns=cols)
+
+    s = sales.copy()
+    s["sale_date"] = pd.to_datetime(s["sale_date"]).dt.date
+    rows = []
+    for pair in pairs:
+        pair_sales = s[s["product_code"].isin([pair["upper_code"], pair["lower_code"]])]
+        up = pair_sales[pair_sales["product_code"] == pair["upper_code"]]
+        low = pair_sales[pair_sales["product_code"] == pair["lower_code"]]
+        up_keys = set(zip(up["sale_date"], up["color"].astype(str)))
+        low_keys = set(zip(low["sale_date"], low["color"].astype(str)))
+        shared = up_keys & low_keys
+        shared_qty = 0
+        for day, color in shared:
+            uq = up[(up["sale_date"] == day) & (up["color"].astype(str) == color)]["quantity"].sum()
+            lq = low[(low["sale_date"] == day) & (low["color"].astype(str) == color)]["quantity"].sum()
+            shared_qty += int(min(uq, lq))
+        uq, lq = int(up["quantity"].sum()), int(low["quantity"].sum())
+        if uq > lq:
+            side = "상의 판매 우세"
+            recommendation = "하의 연계 제안 강화"
+        elif lq > uq:
+            side = "하의 판매 우세"
+            recommendation = "상의 연계 제안 강화"
+        else:
+            side = "판매 균형"
+            recommendation = "셋업 동시 진열 유지"
+        rows.append({
+            **pair,
+            "upper_qty": uq, "lower_qty": lq,
+            "upper_revenue": int(up["sales_amount_krw"].sum()),
+            "lower_revenue": int(low["sales_amount_krw"].sum()),
+            "upper_active_days": int(up["sale_date"].nunique()),
+            "lower_active_days": int(low["sale_date"].nunique()),
+            "shared_color_days": len(shared), "shared_day_qty": shared_qty,
+            "qty_gap": abs(uq - lq), "stronger_side": side,
+            "recommendation": recommendation,
+        })
+    return pd.DataFrame(rows, columns=cols).sort_values(
+        ["upper_qty", "lower_qty"], ascending=False
+    ).reset_index(drop=True)
+
+
+
+def daily_operations_report(
+    sales: pd.DataFrame,
+    inventory: pd.DataFrame,
+    products: pd.DataFrame,
+    forecast: pd.DataFrame | None = None,
+) -> dict:
+    """선택 기간 판매와 현재 재고를 바탕으로 매장 운영 요약 및 우선 실행 항목을 만든다."""
+    revenue = int(sales["sales_amount_krw"].sum()) if not sales.empty else 0
+    quantity = int(sales["quantity"].sum()) if not sales.empty else 0
+    orders = int(sales["transaction_id"].nunique()) if not sales.empty else 0
+    best = None
+    if not sales.empty:
+        perf = product_performance(sales, products)
+        sold = perf[perf["quantity"] > 0].sort_values(
+            ["quantity", "revenue"], ascending=False
+        )
+        if not sold.empty:
+            best = sold.iloc[0].to_dict()
+
+    low = inventory[inventory["is_low"]] if not inventory.empty and "is_low" in inventory else inventory.iloc[0:0]
+    soldout = inventory[inventory["is_soldout"]] if not inventory.empty and "is_soldout" in inventory else inventory.iloc[0:0]
+    slow = pd.DataFrame()
+    if not inventory.empty:
+        stock_by_product = inventory.groupby(["product_code", "label"], as_index=False).agg(
+            stock=("stock_qty", "sum"),
+            sold=("sold_qty_in_period", "sum"),
+        )
+        slow = stock_by_product[(stock_by_product["stock"] > 0) & (stock_by_product["sold"] == 0)]
+        slow = slow.sort_values("stock", ascending=False).head(10)
+
+    urgent = pd.DataFrame()
+    replenish_qty = 0
+    if forecast is not None and not forecast.empty:
+        urgent = forecast[forecast["risk"].isin(["품절", "7일 내 소진 위험", "14일 내 소진 위험"])]
+        replenish_qty = int(forecast["recommended_qty"].sum())
+
+    actions = []
+    if len(soldout):
+        actions.append({
+            "priority": "긴급", "task": "품절 옵션 확인",
+            "reason": f"현재 품절 옵션 {len(soldout):,}개",
+            "action": "실재고와 전산 수량을 대조하고 입고 가능 여부를 확인합니다.",
+        })
+    if len(urgent):
+        actions.append({
+            "priority": "긴급", "task": "단기 소진 위험 상품 점검",
+            "reason": f"7일·14일 내 소진 위험 옵션 {len(urgent):,}개",
+            "action": "판매 속도와 입고 리드타임을 확인해 보충 우선순위를 정합니다.",
+        })
+    if len(low):
+        actions.append({
+            "priority": "높음", "task": "부족 옵션 보충 검토",
+            "reason": f"재주문 기준 이하 옵션 {len(low):,}개 · 예측 기준 권장 보충 {replenish_qty:,}개",
+            "action": "창고·타 매장 재고를 확인한 뒤 이동 또는 발주를 검토합니다.",
+        })
+    if best:
+        actions.append({
+            "priority": "높음", "task": "베스트셀러 진열·사이즈 점검",
+            "reason": f"{best['label']} 판매 {int(best['quantity']):,}개로 조회 기간 판매 1위",
+            "action": "주력 사이즈 재고를 확인하고 관련 코디 상품을 함께 노출합니다.",
+        })
+    if not slow.empty:
+        names = ", ".join(slow["label"].head(3).astype(str))
+        actions.append({
+            "priority": "보통", "task": "장기 미판매 재고 확인",
+            "reason": f"재고는 있으나 기간 판매가 없는 상품 {len(slow):,}개 (예: {names})",
+            "action": "상품 노출·사이즈 구성·가격 정책을 확인하고 소진 전략을 검토합니다.",
+        })
+    if not actions:
+        actions.append({
+            "priority": "보통", "task": "일반 운영 점검",
+            "reason": "현재 데이터에서 긴급 조치 항목이 확인되지 않았습니다.",
+            "action": "인기 옵션 재고와 매장 진열 상태를 정기적으로 확인합니다.",
+        })
+
+    return {
+        "sales": revenue, "quantity": quantity, "orders": orders,
+        "average_order": int(round(revenue / orders)) if orders else 0,
+        "best_product": best,
+        "low_options": int(len(low)), "soldout_options": int(len(soldout)),
+        "urgent_options": int(len(urgent)), "recommended_qty": replenish_qty,
+        "slow_products": slow.reset_index(drop=True),
+        "actions": pd.DataFrame(actions),
+    }

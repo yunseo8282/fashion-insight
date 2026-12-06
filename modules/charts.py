@@ -136,6 +136,25 @@ def discount_scatter(perf: pd.DataFrame) -> go.Figure:
     return _style(fig, "상품별 평균 할인율 vs 판매량", legend=False)
 
 
+
+def variant_sales_bar(summary: pd.DataFrame, dimension: str, metric: str = "quantity") -> go.Figure:
+    """색상·사이즈별 판매량 또는 매출액을 보여준다."""
+    if metric not in {"quantity", "revenue"}:
+        raise ValueError("metric은 quantity 또는 revenue만 사용할 수 있습니다.")
+    label = "판매 수량(개)" if metric == "quantity" else "매출액(원)"
+    title = ("색상" if dimension == "color" else "사이즈") + "별 " + label
+    d = summary.sort_values(metric, ascending=True)
+    fig = go.Figure(go.Bar(
+        x=d[metric], y=d[dimension], orientation="h",
+        marker_color=INK,
+        text=[f"{v:,.0f}" for v in d[metric]], textposition="outside", cliponaxis=False,
+        hovertemplate="%{y}<br>" + label + ": %{x:,.0f}<extra></extra>",
+    ))
+    fig.update_xaxes(title=None, showgrid=False, showticklabels=False)
+    fig.update_yaxes(title=None, automargin=True)
+    return _style(fig, title, height=max(280, 38 * len(d) + 90))
+
+
 def stock_bar(g: pd.DataFrame, dim: str, title: str, order: list | None = None) -> go.Figure:
     fig = go.Figure()
     fig.add_bar(x=g[dim], y=g["stock"], name="현재 재고", marker_color=INK, hovertemplate="%{x}<br>현재 재고: %{y:,}개<extra></extra>")
@@ -160,3 +179,41 @@ def product_trend(sales_p: pd.DataFrame, name: str) -> go.Figure:
     fig.update_xaxes(title=None)
     fig.update_yaxes(title="판매 수량(개)")
     return _style(fig, f"{name} 일별 판매 수량", height=280)
+
+
+
+def forecast_demand_bar(forecast: pd.DataFrame, n: int = 12) -> go.Figure:
+    """최근 추세 기준 30일 수요 상위 옵션."""
+    d = forecast.sort_values("forecast_30d", ascending=False).head(n).copy()
+    d["option"] = d["label"] + " · " + d["color"] + "/" + d["size"]
+    fig = go.Figure(go.Bar(
+        x=d["forecast_30d"], y=d["option"], orientation="h",
+        marker_color=INK,
+        text=[f"{v:,}개" for v in d["forecast_30d"]],
+        textposition="outside", cliponaxis=False,
+        hovertemplate="%{y}<br>예상 수요: %{x:,}개<extra></extra>",
+    ))
+    fig.update_yaxes(autorange="reversed", title=None, automargin=True)
+    fig.update_xaxes(title="30일 예상 수요(개)", showgrid=False)
+    return _style(fig, "옵션별 30일 예상 수요 TOP 12", height=max(340, 30 * len(d) + 100))
+
+
+
+def setup_pair_bar(summary: pd.DataFrame, n: int = 10) -> go.Figure:
+    """매칭 셋업 상·하의 판매 수량 비교."""
+    d = summary.head(n).copy()
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        name="상의", x=d["upper_qty"], y=d["pair_id"], orientation="h",
+        marker_color=INK, text=d["upper_qty"], textposition="auto",
+        hovertemplate="%{y}<br>상의 판매: %{x:,}개<extra></extra>",
+    ))
+    fig.add_trace(go.Bar(
+        name="하의", x=d["lower_qty"], y=d["pair_id"], orientation="h",
+        marker_color=MID, text=d["lower_qty"], textposition="auto",
+        hovertemplate="%{y}<br>하의 판매: %{x:,}개<extra></extra>",
+    ))
+    fig.update_layout(barmode="group", legend_title=None)
+    fig.update_yaxes(autorange="reversed", title=None, automargin=True)
+    fig.update_xaxes(title="판매 수량(개)", showgrid=False)
+    return _style(fig, "셋업 매칭 상품 판매량 비교", height=max(340, 42 * len(d) + 100), legend=True)
