@@ -136,6 +136,25 @@ def discount_scatter(perf: pd.DataFrame) -> go.Figure:
     return _style(fig, "상품별 평균 할인율 vs 판매량", legend=False)
 
 
+
+def variant_sales_bar(summary: pd.DataFrame, dimension: str, metric: str = "quantity") -> go.Figure:
+    """색상·사이즈별 판매량 또는 매출액을 보여준다."""
+    if metric not in {"quantity", "revenue"}:
+        raise ValueError("metric은 quantity 또는 revenue만 사용할 수 있습니다.")
+    label = "판매 수량(개)" if metric == "quantity" else "매출액(원)"
+    title = ("색상" if dimension == "color" else "사이즈") + "별 " + label
+    d = summary.sort_values(metric, ascending=True)
+    fig = go.Figure(go.Bar(
+        x=d[metric], y=d[dimension], orientation="h",
+        marker_color=INK,
+        text=[f"{v:,.0f}" for v in d[metric]], textposition="outside", cliponaxis=False,
+        hovertemplate="%{y}<br>" + label + ": %{x:,.0f}<extra></extra>",
+    ))
+    fig.update_xaxes(title=None, showgrid=False, showticklabels=False)
+    fig.update_yaxes(title=None, automargin=True)
+    return _style(fig, title, height=max(280, 38 * len(d) + 90))
+
+
 def stock_bar(g: pd.DataFrame, dim: str, title: str, order: list | None = None) -> go.Figure:
     fig = go.Figure()
     fig.add_bar(x=g[dim], y=g["stock"], name="현재 재고", marker_color=INK, hovertemplate="%{x}<br>현재 재고: %{y:,}개<extra></extra>")
