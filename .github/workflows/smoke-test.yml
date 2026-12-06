@@ -33,6 +33,7 @@ jobs:
               variant_stock_summary,
               forecast_option_demand,
               setup_pair_summary,
+              daily_operations_report,
           )
 
           data = load_data(Path("."))
@@ -56,5 +57,8 @@ jobs:
           assert not pairs.empty
           assert (pairs["upper_qty"] >= 0).all()
           assert (pairs["lower_qty"] >= 0).all()
+          report = daily_operations_report(sales, inventory, data["products"], forecast)
+          assert report["sales"] >= 0
+          assert not report["actions"].empty
           print("Smoke test passed:", len(data["products"]), "products,", len(sales), "sales,", len(inventory), "inventory rows")
           PY
