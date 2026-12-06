@@ -534,3 +534,90 @@ def setup_pair_summary(sales: pd.DataFrame, products: pd.DataFrame) -> pd.DataFr
     return pd.DataFrame(rows, columns=cols).sort_values(
         ["upper_qty", "lower_qty"], ascending=False
     ).reset_index(drop=True)
+
+
+
+def daily_operations_report(
+    sales: pd.DataFrame,
+    inventory: pd.DataFrame,
+    products: pd.DataFrame,
+    forecast: pd.DataFrame | None = None,
+) -> dict:
+    """선택 기간 판매와 현재 재고를 바탕으로 매장 운영 요약 및 우선 실행 항목을 만든다."""
+    revenue = int(sales["sales_amount_krw"].sum()) if not sales.empty else 0
+    quantity = int(sales["quantity"].sum()) if not sales.empty else 0
+    orders = int(sales["transaction_id"].nunique()) if not sales.empty else 0
+    best = None
+    if not sales.empty:
+        perf = product_performance(sales, products)
+        sold = perf[perf["quantity"] > 0].sort_values(
+            ["quantity", "revenue"], ascending=False
+        )
+        if not sold.empty:
+            best = sold.iloc[0].to_dict()
+
+    low = inventory[inventory["is_low"]] if not inventory.empty and "is_low" in inventory else inventory.iloc[0:0]
+    soldout = inventory[inventory["is_soldout"]] if not inventory.empty and "is_soldout" in inventory else inventory.iloc[0:0]
+    slow = pd.DataFrame()
+    if not inventory.empty:
+        stock_by_product = inventory.groupby(["product_code", "label"], as_index=False).agg(
+            stock=("stock_qty", "sum"),
+            sold=("sold_qty_in_period", "sum"),
+        )
+        slow = stock_by_product[(stock_by_product["stock"] > 0) & (stock_by_product["sold"] == 0)]
+        slow = slow.sort_values("stock", ascending=False).head(10)
+
+    urgent = pd.DataFrame()
+    replenish_qty = 0
+    if forecast is not None and not forecast.empty:
+        urgent = forecast[forecast["risk"].isin(["품절", "7일 내 소진 위험", "14일 내 소진 위험"])]
+        replenish_qty = int(forecast["recommended_qty"].sum())
+
+    actions = []
+    if len(soldout):
+        actions.append({
+            "priority": "긴급", "task": "품절 옵션 확인",
+            "reason": f"현재 품절 옵션 {len(soldout):,}개",
+            "action": "실재고와 전산 수량을 대조하고 입고 가능 여부를 확인합니다.",
+        })
+    if len(urgent):
+        actions.append({
+            "priority": "긴급", "task": "단기 소진 위험 상품 점검",
+            "reason": f"7일·14일 내 소진 위험 옵션 {len(urgent):,}개",
+            "action": "판매 속도와 입고 리드타임을 확인해 보충 우선순위를 정합니다.",
+        })
+    if len(low):
+        actions.append({
+            "priority": "높음", "task": "부족 옵션 보충 검토",
+            "reason": f"재주문 기준 이하 옵션 {len(low):,}개 · 예측 기준 권장 보충 {replenish_qty:,}개",
+            "action": "창고·타 매장 재고를 확인한 뒤 이동 또는 발주를 검토합니다.",
+        })
+    if best:
+        actions.append({
+            "priority": "높음", "task": "베스트셀러 진열·사이즈 점검",
+            "reason": f"{best['label']} 판매 {int(best['quantity']):,}개로 조회 기간 판매 1위",
+            "action": "주력 사이즈 재고를 확인하고 관련 코디 상품을 함께 노출합니다.",
+        })
+    if not slow.empty:
+        names = ", ".join(slow["label"].head(3).astype(str))
+        actions.append({
+            "priority": "보통", "task": "장기 미판매 재고 확인",
+            "reason": f"재고는 있으나 기간 판매가 없는 상품 {len(slow):,}개 (예: {names})",
+            "action": "상품 노출·사이즈 구성·가격 정책을 확인하고 소진 전략을 검토합니다.",
+        })
+    if not actions:
+        actions.append({
+            "priority": "보통", "task": "일반 운영 점검",
+            "reason": "현재 데이터에서 긴급 조치 항목이 확인되지 않았습니다.",
+            "action": "인기 옵션 재고와 매장 진열 상태를 정기적으로 확인합니다.",
+        })
+
+    return {
+        "sales": revenue, "quantity": quantity, "orders": orders,
+        "average_order": int(round(revenue / orders)) if orders else 0,
+        "best_product": best,
+        "low_options": int(len(low)), "soldout_options": int(len(soldout)),
+        "urgent_options": int(len(urgent)), "recommended_qty": replenish_qty,
+        "slow_products": slow.reset_index(drop=True),
+        "actions": pd.DataFrame(actions),
+    }
