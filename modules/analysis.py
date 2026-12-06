@@ -450,3 +450,87 @@ def forecast_option_demand(
         ["risk", "recommended_qty", "forecast_30d"],
         ascending=[True, False, False],
     ).reset_index(drop=True)
+
+
+
+def setup_pair_summary(sales: pd.DataFrame, products: pd.DataFrame) -> pd.DataFrame:
+    """셋업 매칭 상품의 판매 균형과 동일 날짜·색상 동반 판매 흐름을 요약한다.
+
+    주의: transaction_id가 상품 행마다 고유한 데이터에서는 실제 한 거래 내 세트 구매 여부를
+    확인할 수 없다. 동반 판매는 같은 날짜·색상에 양쪽 상품 판매가 모두 관측된 경우의 대리지표다.
+    """
+    cols = [
+        "pair_id", "upper_code", "upper_name", "lower_code", "lower_name",
+        "upper_qty", "lower_qty", "upper_revenue", "lower_revenue",
+        "upper_active_days", "lower_active_days", "shared_color_days",
+        "shared_day_qty", "qty_gap", "stronger_side", "recommendation",
+    ]
+    if products.empty or sales.empty or "setup_pair" not in products.columns:
+        return pd.DataFrame(columns=cols)
+
+    p = products.copy()
+    p["product_code"] = p["product_code"].astype(str)
+    p["category"] = p["category"].fillna("").astype(str)
+    pairs = []
+    for _, row in p.iterrows():
+        links = [x.strip() for x in str(row.get("setup_pair", "") or "").split("/") if x.strip()]
+        for linked_code in links:
+            linked = p[p["product_code"] == linked_code]
+            if linked.empty:
+                continue
+            other = linked.iloc[0]
+            if row["category"] == "팬츠" and other["category"] != "팬츠":
+                upper, lower = other, row
+            elif other["category"] == "팬츠" and row["category"] != "팬츠":
+                upper, lower = row, other
+            else:
+                continue
+            pair_id = f"{upper['product_code']}+{lower['product_code']}"
+            if pair_id not in [x["pair_id"] for x in pairs]:
+                pairs.append({
+                    "pair_id": pair_id,
+                    "upper_code": upper["product_code"], "upper_name": upper["product_name"],
+                    "lower_code": lower["product_code"], "lower_name": lower["product_name"],
+                })
+    if not pairs:
+        return pd.DataFrame(columns=cols)
+
+    s = sales.copy()
+    s["sale_date"] = pd.to_datetime(s["sale_date"]).dt.date
+    rows = []
+    for pair in pairs:
+        pair_sales = s[s["product_code"].isin([pair["upper_code"], pair["lower_code"]])]
+        up = pair_sales[pair_sales["product_code"] == pair["upper_code"]]
+        low = pair_sales[pair_sales["product_code"] == pair["lower_code"]]
+        up_keys = set(zip(up["sale_date"], up["color"].astype(str)))
+        low_keys = set(zip(low["sale_date"], low["color"].astype(str)))
+        shared = up_keys & low_keys
+        shared_qty = 0
+        for day, color in shared:
+            uq = up[(up["sale_date"] == day) & (up["color"].astype(str) == color)]["quantity"].sum()
+            lq = low[(low["sale_date"] == day) & (low["color"].astype(str) == color)]["quantity"].sum()
+            shared_qty += int(min(uq, lq))
+        uq, lq = int(up["quantity"].sum()), int(low["quantity"].sum())
+        if uq > lq:
+            side = "상의 판매 우세"
+            recommendation = "하의 연계 제안 강화"
+        elif lq > uq:
+            side = "하의 판매 우세"
+            recommendation = "상의 연계 제안 강화"
+        else:
+            side = "판매 균형"
+            recommendation = "셋업 동시 진열 유지"
+        rows.append({
+            **pair,
+            "upper_qty": uq, "lower_qty": lq,
+            "upper_revenue": int(up["sales_amount_krw"].sum()),
+            "lower_revenue": int(low["sales_amount_krw"].sum()),
+            "upper_active_days": int(up["sale_date"].nunique()),
+            "lower_active_days": int(low["sale_date"].nunique()),
+            "shared_color_days": len(shared), "shared_day_qty": shared_qty,
+            "qty_gap": abs(uq - lq), "stronger_side": side,
+            "recommendation": recommendation,
+        })
+    return pd.DataFrame(rows, columns=cols).sort_values(
+        ["upper_qty", "lower_qty"], ascending=False
+    ).reset_index(drop=True)
