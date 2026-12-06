@@ -31,6 +31,7 @@ jobs:
               compare_sales_periods,
               variant_sales_summary,
               variant_stock_summary,
+              forecast_option_demand,
           )
 
           data = load_data(Path("."))
@@ -46,5 +47,9 @@ jobs:
           assert not variant_sales_summary(sales, "size").empty
           assert not variant_stock_summary(inventory, "color").empty
           assert not variant_stock_summary(inventory, "size").empty
+          forecast = forecast_option_demand(sales, inventory, sales["sale_date"].max(), 30)
+          assert not forecast.empty
+          assert (forecast["forecast_30d"] >= forecast["forecast_7d"]).all()
+          assert (forecast["recommended_qty"] >= 0).all()
           print("Smoke test passed:", len(data["products"]), "products,", len(sales), "sales,", len(inventory), "inventory rows")
           PY
