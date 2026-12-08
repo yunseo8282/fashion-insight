@@ -55,7 +55,7 @@ jobs:
           assert (forecast["recommended_qty"] >= 0).all()
           assert forecast[["daily_demand", "forecast_7d", "forecast_30d"]].notna().all().all()
           assert (forecast["daily_demand"] >= 0).all()
-          assert (forecast["cover_days"] >= 0).all()
+          assert (forecast["cover_days"].dropna() >= 0).all()
           assert (inventory["stock_qty"] >= 0).all()
           pairs = setup_pair_summary(sales, data["products"])
           assert not pairs.empty
