@@ -57,6 +57,8 @@ jobs:
           assert (forecast["daily_demand"] >= 0).all()
           assert (forecast["cover_days"].dropna() >= 0).all()
           assert (inventory["stock_qty"] >= 0).all()
+          calc = inventory["opening_stock"] + inventory["replenishment_qty"] - inventory["sold_qty_in_period"]
+          assert (calc == inventory["stock_qty"]).all(), "inventory: opening + replenishment - sold != stock_qty"
           pairs = setup_pair_summary(sales, data["products"])
           assert not pairs.empty
           assert (pairs["upper_qty"] >= 0).all()
