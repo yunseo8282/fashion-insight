@@ -46,7 +46,7 @@ KO = {
     "list_price_krw": "정가(원)", "quantity": "판매수량", "revenue": "매출액(원)", "orders": "거래건수", "avg_discount": "평균할인율",
     "stock": "현재재고", "opening": "기초재고", "replenished": "입고", "sold": "판매량", "options": "옵션수", "low_options": "부족옵션",
     "soldout_options": "품절옵션", "turnover": "재고회전율", "cover_days": "재고소진일수", "sell_through": "판매율",
-    "stock_qty": "현재고", "reorder_level": "재주문기준", "sold_qty_in_period": "기간판매량", "recommended_qty": "권장보충수량", "recent7_qty": "최근 7일 판매", "recent28_qty": "최근 28일 판매", "daily_demand": "일평균 예상수요", "forecast_7d": "7일 예상수요", "forecast_30d": "30일 예상수요", "cover_days": "예상 재고소진일", "risk": "재고 위험", "confidence": "예측 신뢰 참고", "upper_code": "상의 코드", "upper_name": "상의 상품", "lower_code": "하의 코드", "lower_name": "하의 상품", "upper_qty": "상의 판매량", "lower_qty": "하의 판매량", "upper_revenue": "상의 매출(원)", "lower_revenue": "하의 매출(원)", "upper_active_days": "상의 판매일수", "lower_active_days": "하의 판매일수", "shared_color_days": "동일 날짜·색상 동반 판매일", "shared_day_qty": "동반 판매일 기준 참고 수량", "qty_gap": "판매량 차이", "stronger_side": "판매 우세", "recommendation": "운영 제안",
+    "stock_qty": "현재고", "reorder_level": "재주문기준", "sold_qty_in_period": "기간판매량", "recommended_qty": "권장보충수량", "recent7_qty": "최근 7일 판매", "recent28_qty": "최근 28일 판매", "recent56_qty": "최근 56일 판매", "daily_demand": "일평균 예상수요", "forecast_7d": "7일 예상수요", "forecast_30d": "30일 예상수요", "cover_days": "예상 재고소진일", "risk": "재고 위험", "confidence": "예측 신뢰 참고", "upper_code": "상의 코드", "upper_name": "상의 상품", "lower_code": "하의 코드", "lower_name": "하의 상품", "upper_qty": "상의 판매량", "lower_qty": "하의 판매량", "upper_revenue": "상의 매출(원)", "lower_revenue": "하의 매출(원)", "upper_active_days": "상의 판매일수", "lower_active_days": "하의 판매일수", "shared_color_days": "동일 날짜·색상 동반 판매일", "shared_day_qty": "동반 판매일 기준 참고 수량", "qty_gap": "판매량 차이", "stronger_side": "판매 우세", "recommendation": "운영 제안",
     "status": "상태", "sale_date": "판매일", "transaction_id": "거래번호", "sales_amount_krw": "매출액(원)", "discount_rate": "할인율",
     "unit_price_krw": "판매단가(원)", "segment": "분류", "target_stock": "목표재고", "gross_profit": "매출총이익(원)",
 }
@@ -558,7 +558,7 @@ def render_insights() -> None:
     else:
         ui.show_df(ko(plan.head(15), ["status", "label", "color", "size", "stock_qty", "sold_qty_in_period", "recommended_qty"]))
 
-    ui.section("수요 예측 & 재고 위험", f"기준일 {FORECAST_AS_OF:%Y-%m-%d} · 최근 7일/28일 판매 속도 가중치 기반 · 목표 재고 {TARGET_DAYS}일")
+    ui.section("수요 예측 & 재고 위험", f"기준일 {FORECAST_AS_OF:%Y-%m-%d} · 최근 56일 판매 속도(+최근 7일 20%) 기반 · 목표 재고 {TARGET_DAYS}일")
     st.caption("예측은 최근 판매 추세를 이용한 참고용 기준선입니다. 계절성·행사·날씨·신상품 효과를 학습한 머신러닝 예측은 아니며, 판매·재고 데이터는 실습용 가상 데이터입니다.")
     if FORECAST.empty:
         st.info("예측할 재고 옵션이 없습니다.")
@@ -579,7 +579,7 @@ def render_insights() -> None:
             risk_counts = FORECAST["risk"].value_counts().rename_axis("risk").reset_index(name="options")
             ui.show_df(risk_counts.rename(columns={"risk": "재고 위험", "options": "옵션 수"}), height=300)
         view = FORECAST.sort_values(["recommended_qty", "forecast_30d"], ascending=False)
-        ui.show_df(ko(view, ["label", "product_code", "color", "size", "stock_qty", "recent7_qty", "recent28_qty", "forecast_7d", "forecast_30d", "cover_days", "recommended_qty", "risk", "confidence"]))
+        ui.show_df(ko(view, ["label", "product_code", "color", "size", "stock_qty", "recent7_qty", "recent28_qty", "recent56_qty", "forecast_7d", "forecast_30d", "cover_days", "recommended_qty", "risk", "confidence"]))
         ui.download_csv(view, "수요 예측·재고 위험 CSV 다운로드", "demand_forecast.csv", "dl_forecast")
 
     ui.section("셋업 연관 판매 분석", "등록된 상·하의 매칭 정보를 바탕으로 판매 균형과 동반 판매 흐름을 비교합니다.")

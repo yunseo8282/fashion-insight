@@ -383,13 +383,14 @@ def forecast_option_demand(
     as_of_date=None,
     target_days: int = 30,
 ) -> pd.DataFrame:
-    """최근 7일·28일 판매 속도를 가중해 옵션별 수요와 재고 위험을 추정한다.
+    """최근 56일 판매 속도에 최근 7일 속도를 일부 반영해 옵션별 수요와 재고 위험을 추정한다.
 
-    통계적 기준선(최근 7일 65%, 최근 28일 35%)이며 머신러닝·계절성 예측은 아니다.
+    통계적 기준선(최근 56일 80%, 최근 7일 20%)이며 머신러닝·계절성 예측은 아니다.
+    가중치는 scripts/backtest_forecast.py로 최근 14일 예측 오차를 비교해 정했다.
     """
     columns = [
         "product_code", "label", "category", "color", "size", "stock_qty",
-        "reorder_level", "recent7_qty", "recent28_qty", "daily_demand",
+        "reorder_level", "recent7_qty", "recent28_qty", "recent56_qty", "daily_demand",
         "forecast_7d", "forecast_30d", "cover_days", "recommended_qty",
         "risk", "confidence",
     ]
@@ -399,7 +400,8 @@ def forecast_option_demand(
     inv = inventory.copy()
     if sales.empty:
         as_of = pd.Timestamp(as_of_date) if as_of_date is not None else pd.Timestamp.today().normalize()
-        recent = pd.DataFrame(columns=["product_code", "color", "size", "recent7_qty", "recent28_qty"])
+        recent = pd.DataFrame(columns=["product_code", "color", "size", "recent7_qty", "recent28_qty", "recent56_qty"])
+        window56 = 56
     else:
         s = sales.copy()
         s["sale_date"] = pd.to_datetime(s["sale_date"])
@@ -407,19 +409,23 @@ def forecast_option_demand(
         s = s[s["sale_date"] <= as_of]
         recent7 = s[s["sale_date"] >= as_of - pd.Timedelta(days=6)]
         recent28 = s[s["sale_date"] >= as_of - pd.Timedelta(days=27)]
+        recent56 = s[s["sale_date"] >= as_of - pd.Timedelta(days=55)]
+        # 데이터 시작일이 56일보다 가까우면 실제 관측 일수로 나눠 과소추정을 막는다.
+        window56 = int(max(1, min(56, (as_of - s["sale_date"].min()).days + 1))) if not s.empty else 56
         keys = ["product_code", "color", "size"]
         q7 = recent7.groupby(keys)["quantity"].sum().rename("recent7_qty")
         q28 = recent28.groupby(keys)["quantity"].sum().rename("recent28_qty")
-        recent = pd.concat([q7, q28], axis=1).fillna(0).reset_index()
+        q56 = recent56.groupby(keys)["quantity"].sum().rename("recent56_qty")
+        recent = pd.concat([q7, q28, q56], axis=1).fillna(0).reset_index()
 
     out = inv.merge(recent, on=["product_code", "color", "size"], how="left")
-    out[["recent7_qty", "recent28_qty"]] = out[["recent7_qty", "recent28_qty"]].fillna(0)
+    out[["recent7_qty", "recent28_qty", "recent56_qty"]] = out[["recent7_qty", "recent28_qty", "recent56_qty"]].fillna(0)
     out["rate7"] = out["recent7_qty"] / 7
-    out["rate28"] = out["recent28_qty"] / 28
+    out["rate56"] = out["recent56_qty"] / window56
     out["daily_demand"] = np.where(
-        out["recent28_qty"] > 0,
-        np.where(out["recent7_qty"] > 0, out["rate7"] * 0.65 + out["rate28"] * 0.35, out["rate28"]),
-        out["rate7"],
+        out["recent56_qty"] > 0,
+        np.where(out["recent7_qty"] > 0, out["rate7"] * 0.2 + out["rate56"] * 0.8, out["rate56"]),
+        0.0,
     )
     out["forecast_7d"] = np.ceil(out["daily_demand"] * 7).astype(int)
     out["forecast_30d"] = np.ceil(out["daily_demand"] * 30).astype(int)
@@ -435,7 +441,7 @@ def forecast_option_demand(
             (out["daily_demand"] > 0) & (out["stock_qty"] <= 0),
             (out["daily_demand"] > 0) & (out["cover_days"] <= 7),
             (out["daily_demand"] > 0) & (out["cover_days"] <= 14),
-            out["recent28_qty"] <= 0,
+            out["recent56_qty"] <= 0,
             out["recommended_qty"] > 0,
         ],
         ["품절", "7일 내 소진 위험", "14일 내 소진 위험", "판매 신호 없음", "보충 검토"],
